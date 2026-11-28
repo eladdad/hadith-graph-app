@@ -36,7 +36,7 @@ Use the existing bundle and graph model as the source of truth. Keep renderer-sp
 - Old bundles import, and positions, widths, font sizes, highlights, and notes survive an export/import round trip.
 - Arabic, mixed-direction text, long matn, and individually colored spans render correctly. Text remains consistent with the measured wrapping and resize behavior.
 - Report selection still selects the matching nodes and edges; selection, anchor snapping, multi-node drag, and horizontal matn resizing retain their behavior.
-- Wheel scrolling, Ctrl + wheel zooming, right/middle-button panning, and the current low-zoom highlight markers retain their behavior.
+- Wheel zooming around the pointer, right/middle-button panning, and the current low-zoom highlight markers retain their behavior.
 - Coordinate conversion is explicit: the current model stores node centers; a replacement must either use that origin or adapt to and from it without shifting saved layouts.
 - Representative large bundles are profiled on actual target devices before claiming a performance improvement. Measure long-text rendering and interaction latency as well as node count.
 

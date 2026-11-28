@@ -51,7 +51,7 @@ describe('useGraphViewport navigation', () => {
     expect(scroll.scrollTop).toBe(0);
   });
 
-  it('keeps wheel zoom anchored on the pointed graph position after centering', () => {
+  it('zooms in and out without a modifier while keeping the graph position under the pointer', () => {
     let viewport!: ReturnType<typeof useGraphViewport>;
     function Harness() {
       viewport = useGraphViewport({ graphWidth: 10000, graphHeight: 5000 });
@@ -71,8 +71,18 @@ describe('useGraphViewport navigation', () => {
     act(() => viewport.centerOnNode({ x: 3000, y: 1400 }, 0.5));
     const anchorX = (scroll.scrollLeft + 200) / viewport.zoom;
     const anchorY = (scroll.scrollTop + 150) / viewport.zoom;
-    fireEvent.wheel(scroll, { ctrlKey: true, deltaY: -Math.log(2) / 0.0015, clientX: 200, clientY: 150 });
+    fireEvent.wheel(scroll, { deltaY: -Math.log(2) / 0.0015, clientX: 200, clientY: 150 });
     expect(viewport.zoom).toBeCloseTo(1);
+    expect((scroll.scrollLeft + 200) / viewport.zoom).toBeCloseTo(anchorX);
+    expect((scroll.scrollTop + 150) / viewport.zoom).toBeCloseTo(anchorY);
+
+    fireEvent.wheel(scroll, {
+      deltaMode: WheelEvent.DOM_DELTA_LINE,
+      deltaY: Math.log(2) / (16 * 0.0015),
+      clientX: 200,
+      clientY: 150,
+    });
+    expect(viewport.zoom).toBeCloseTo(0.5);
     expect((scroll.scrollLeft + 200) / viewport.zoom).toBeCloseTo(anchorX);
     expect((scroll.scrollTop + 150) / viewport.zoom).toBeCloseTo(anchorY);
   });

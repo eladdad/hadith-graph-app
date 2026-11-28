@@ -253,19 +253,7 @@ export function useGraphViewport({
       : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
         ? scrollContainer.clientHeight
         : 1;
-
-    if (!event.ctrlKey) {
-      event.preventDefault();
-      event.stopPropagation();
-      scrollContainer.scrollLeft += event.deltaX * deltaMultiplier;
-      scrollContainer.scrollTop += event.deltaY * deltaMultiplier;
-      viewportRef.current = {
-        zoom: viewportRef.current.zoom,
-        scrollLeft: scrollContainer.scrollLeft,
-        scrollTop: scrollContainer.scrollTop,
-      };
-      return;
-    }
+    const deltaY = event.deltaY * deltaMultiplier;
 
     event.preventDefault();
     event.stopPropagation();
@@ -274,7 +262,7 @@ export function useGraphViewport({
     const pointerX = event.clientX - rect.left;
     const pointerY = event.clientY - rect.top;
     const currentViewport = pendingZoomViewportRef.current ?? viewportRef.current;
-    const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, currentViewport.zoom * Math.exp(-event.deltaY * 0.0015)));
+    const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, currentViewport.zoom * Math.exp(-deltaY * 0.0015)));
     if (Math.abs(nextZoom - currentViewport.zoom) < 0.0001) {
       return;
     }

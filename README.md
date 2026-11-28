@@ -39,8 +39,7 @@ The graph's **Matn order** menu offers **Default** and **By elements/highlights*
 - Use Auto-arrange to replace saved positions in the current graph view with the automatic layout. Restore saved layout brings the previous arrangement back.
 - Select a name in **Focus narrator**, or double-click a narrator node, to change its **Collector** checkbox. This applies to that narrator across the whole bundle. Turn it off to merge the narrator’s occurrences, including final positions, in Merged. Export JSON to save the setting. Trie retains its prefix-based structure.
 - Use Merged / Trie to change the graph representation. The choice does not change reports, numbering, notes, or highlights; Sources & students keeps its local layout.
-- Zoom in or out with `Ctrl` + mouse wheel.
-- Scroll the canvas with the mouse wheel.
+- Scroll over the canvas to zoom in or out around the pointer.
 - Pan by holding the right mouse button. Middle mouse button panning is also supported.
 - Click a matn node to select the whole report in the graph, highlight its edges, and open it in the editor.
 - Click a report in the right sidebar to select all nodes for that report in the graph and highlight its edges.
