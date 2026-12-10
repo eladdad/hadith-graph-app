@@ -78,6 +78,10 @@ The app imports and exports a versioned JSON bundle. The `format` and `version` 
     "Narrator B": true,
     "Narrator C": false
   },
+  "narratorLocations": {
+    "Narrator A": ["Medina"],
+    "Narrator B": ["Mecca", "Yemen"]
+  },
   "highlightLegend": [
     {
       "id": "theme-mercy",
@@ -108,6 +112,7 @@ Bundle rules:
 - `reports[].matnHighlights` reference `highlightLegend[].id` values through `legendId`.
 - Highlight ranges are sanitized on import: invalid, unknown, empty, or overlapping ranges are dropped.
 - Optional `collectorOverrides` maps narrator names to booleans: `true` uses collector mode and `false` uses a shared node. Missing entries default to collector mode only for names appearing last in an isnad with at least two names. A one-name isnad does not assign collector status: its authority stays shared unless explicitly designated as a collector or also appearing last in a longer chain. Explicit settings survive adding or editing reports and import/export.
+- Optional `narratorLocations` maps each narrator's name as written in the isnad to an array of city or region names. The graph shows the locations below the narrator's name in array order. Import trims whitespace and removes duplicate locations.
 - `nodePositions` keys use `n:<narrator name>` for shared narrator nodes, `c:<report id>` for a final collector, `cn:<encoded [report id, narrator index]>` for an intermediate collector, and `m:<report id>` for matn nodes. Changing a narrator’s collector setting releases its merged positions for automatic placement while preserving unrelated nodes and Trie positions.
 - Optional `trieNodePositions` stores the Trie arrangement separately. Trie narrator IDs encode their complete chain prefix; matn IDs remain `m:<report id>`. Position maps survive import/export independently.
 - `nodeWidths` currently applies to matn nodes. Width values are clamped to the app's supported range.

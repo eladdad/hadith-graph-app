@@ -134,15 +134,21 @@ function App() {
   );
 
   const graph = useMemo(
-    () => isLocalFocus && focus ? buildNarratorFocusGraph(focus, bundle.fontSizes, { verticalSpacing: bundle.verticalSpacing }) : buildRenderableGraph(
-      focus?.reports ?? bundle.reports,
-      currentSavedPositions,
-      bundle.nodeWidths,
-      bundle.fontSizes,
-      bundle.highlightLegend,
-      { reportNumbers, verticalSpacing: bundle.verticalSpacing, representation, matnSort, collectorNarrators },
-    ),
-    [bundle.reports, currentSavedPositions, bundle.nodeWidths, bundle.fontSizes, bundle.highlightLegend, bundle.verticalSpacing, focus, isLocalFocus, reportNumbers, representation, matnSort, collectorNarrators],
+    () => {
+      const layoutOptions = { verticalSpacing: bundle.verticalSpacing, narratorLocations: bundle.narratorLocations };
+      if (isLocalFocus && focus) return buildNarratorFocusGraph(focus, bundle.fontSizes, layoutOptions);
+
+      return buildRenderableGraph(
+        focus?.reports ?? bundle.reports,
+        currentSavedPositions,
+        bundle.nodeWidths,
+        bundle.fontSizes,
+        bundle.highlightLegend,
+        { ...layoutOptions, reportNumbers, representation, matnSort, collectorNarrators },
+      );
+    },
+    [bundle.reports, currentSavedPositions, bundle.nodeWidths, bundle.fontSizes, bundle.highlightLegend,
+      bundle.verticalSpacing, bundle.narratorLocations, focus, isLocalFocus, reportNumbers, representation, matnSort, collectorNarrators],
   );
 
   const selectedSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);

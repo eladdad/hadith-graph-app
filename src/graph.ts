@@ -12,6 +12,7 @@ import type {
   HadithReport,
   HighlightLegendItem,
   MatnSortMode,
+  NarratorLocationMap,
   NodePositionMap,
   NodeWidthMap,
   RenderableGraph,
@@ -229,6 +230,31 @@ export function wrapTextToWidth(text: string, maxWidth: number, fontSize: number
     .flatMap((line) => wrapSingleLine(line));
 }
 
+export function getNarratorNodeText(
+  name: string,
+  width: number,
+  fontSize: number,
+  narratorLocations?: NarratorLocationMap,
+): Pick<GraphNode, 'labelLines' | 'locationLines' | 'height'> {
+  const maxWidth = Math.max(MIN_TEXT_WRAP_WIDTH, width - NARRATOR_SIDE_PADDING * 2);
+  const labelLines = wrapTextToWidth(name, maxWidth, fontSize);
+  const locations = narratorLocations && Object.hasOwn(narratorLocations, name)
+    ? narratorLocations[name]
+    : undefined;
+  const locationLines = locations?.length
+    ? wrapTextToWidth(locations.join(', '), maxWidth, fontSize)
+    : undefined;
+
+  return {
+    labelLines,
+    locationLines,
+    height: Math.max(
+      NARRATOR_MIN_HEIGHT,
+      NARRATOR_BASE_HEIGHT + (labelLines.length + (locationLines?.length ?? 0)) * lineHeight(fontSize),
+    ),
+  };
+}
+
 function splitSegmentToWidth(
   segment: { text: string; color?: string; highlightId?: string; label?: string },
   maxWidth: number,
@@ -433,6 +459,7 @@ type NodeMeta = {
   layoutWidth?: number;
   height: number;
   labelLines: string[];
+  locationLines?: string[];
   matnLines?: string[];
   matnLineSegments?: GraphTextLine[];
 };
@@ -658,6 +685,7 @@ function buildNodeMeta(
   nodeWidths: NodeWidthMap,
   fontSizes: HadithFontSizes,
   highlightLegendById: Map<string, HighlightLegendItem>,
+  narratorLocations?: NarratorLocationMap,
 ): Map<string, NodeMeta> {
   const nodeMeta = new Map<string, NodeMeta>();
 
@@ -687,26 +715,17 @@ function buildNodeMeta(
       continue;
     }
 
-    const labelLines = wrapTextToWidth(
-      node.label,
-      Math.max(MIN_TEXT_WRAP_WIDTH, NARRATOR_NODE_WIDTH - NARRATOR_SIDE_PADDING * 2),
-      fontSizes.narrator,
-    );
+    const text = getNarratorNodeText(node.label, NARRATOR_NODE_WIDTH, fontSizes.narrator, narratorLocations);
     const authorityReports = getAuthorityReportMetrics(node.attributedReports);
-    const height = Math.max(
-      NARRATOR_MIN_HEIGHT,
-      NARRATOR_BASE_HEIGHT + labelLines.length * lineHeight(fontSizes.narrator),
-      authorityReports.height,
-    );
     nodeMeta.set(node.id, {
+      ...text,
       width: NARRATOR_NODE_WIDTH,
       // Keep the narrator's visible rectangle and edge ports unchanged while
       // reserving the adjacent report links in automatic row spacing.
       layoutWidth: NARRATOR_NODE_WIDTH + (authorityReports.width > 0
         ? 2 * (AUTHORITY_REPORT_GAP + authorityReports.width)
         : 0),
-      height,
-      labelLines,
+      height: Math.max(text.height, authorityReports.height),
     });
   }
 
@@ -795,6 +814,7 @@ function buildNarratorNodes(
       id,
       label: node?.label ?? id,
       labelLines: meta?.labelLines ?? [node?.label ?? id],
+      locationLines: meta?.locationLines,
       matnLines: meta?.matnLines,
       matnLineSegments: meta?.matnLineSegments,
       attributedReports: node?.attributedReports,
@@ -963,6 +983,7 @@ export interface GraphBuildOptions {
   representation?: GraphRepresentation;
   matnSort?: MatnSortMode;
   collectorNarrators?: ReadonlySet<string>;
+  narratorLocations?: NarratorLocationMap;
 }
 
 export function buildRenderableGraph(
@@ -984,7 +1005,9 @@ export function buildRenderableGraph(
   }
 
   const topology = buildGraphTopology(indexedGraph);
-  const nodeMeta = buildNodeMeta(indexedGraph.nodesById, nodeWidths, normalizedFontSizes, highlightLegendById);
+  const nodeMeta = buildNodeMeta(
+    indexedGraph.nodesById, nodeWidths, normalizedFontSizes, highlightLegendById, options.narratorLocations,
+  );
   const matnOrder = options.matnSort === 'highlights'
     ? orderMatnsBySimilarity(reports, highlightLegend).map((report) => matnNodeId(report.id)) : undefined;
   const footprints = matnOrder ? [] : topology.matnNodeIds.flatMap((id) => {

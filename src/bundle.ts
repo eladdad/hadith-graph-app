@@ -15,6 +15,7 @@ import type {
   GraphRepresentation,
   HighlightLegendItem,
   MatnHighlight,
+  NarratorLocationMap,
   NodePositionMap,
   NodeWidthMap,
 } from './types';
@@ -81,6 +82,34 @@ function parseCollectorOverrides(raw: unknown): { overrides?: Record<string, boo
     entries.push([name, isCollector]);
   }
   return { overrides: Object.fromEntries(entries) };
+}
+
+function parseNarratorLocations(raw: unknown): { locations?: NarratorLocationMap; error?: string } {
+  if (typeof raw === 'undefined') return {};
+  if (!isObjectLike(raw) || Array.isArray(raw)) {
+    return { error: 'Bundle field "narratorLocations" must be an object.' };
+  }
+
+  const locationsByName = new Map<string, Set<string>>();
+  for (const [rawName, rawLocations] of Object.entries(raw)) {
+    const name = sanitizeText(rawName);
+    if (!name || !Array.isArray(rawLocations)) {
+      return { error: 'Narrator locations must map non-empty narrator names to lists of locations.' };
+    }
+
+    const locations = locationsByName.get(name) ?? new Set<string>();
+    for (const rawLocation of rawLocations) {
+      const location = typeof rawLocation === 'string' ? sanitizeText(rawLocation) : '';
+      if (!location) {
+        return { error: `Narrator locations for "${name}" must contain non-empty strings.` };
+      }
+      locations.add(location);
+    }
+    locationsByName.set(name, locations);
+  }
+  return {
+    locations: Object.fromEntries([...locationsByName].map(([name, locations]) => [name, [...locations]] as const)),
+  };
 }
 
 function parseNodePositions(raw: unknown, field = 'nodePositions'): { positions?: NodePositionMap; error?: string } {
@@ -562,6 +591,9 @@ export function parseBundleJson(text: string): { bundle?: HadithBundle; error?: 
   const parsedCollectors = parseCollectorOverrides(parsed.collectorOverrides);
   if (parsedCollectors.error) return { error: parsedCollectors.error };
 
+  const parsedLocations = parseNarratorLocations(parsed.narratorLocations);
+  if (parsedLocations.error) return { error: parsedLocations.error };
+
   const parsedHighlightLegend = parseHighlightLegend(parsed.highlightLegend);
   if (!parsedHighlightLegend.legend) {
     return { error: parsedHighlightLegend.error ?? 'Invalid highlight legend.' };
@@ -660,6 +692,7 @@ export function parseBundleJson(text: string): { bundle?: HadithBundle; error?: 
       updatedAt,
       reports,
       ...(parsedCollectors.overrides !== undefined ? { collectorOverrides: parsedCollectors.overrides } : {}),
+      ...(parsedLocations.locations !== undefined ? { narratorLocations: parsedLocations.locations } : {}),
       highlightLegend: parsedHighlightLegend.legend,
       nodePositions: normalizeLegacyMatnNodeIds(parsedNodePositions.positions) as NodePositionMap,
       ...(parsedTriePositions?.positions

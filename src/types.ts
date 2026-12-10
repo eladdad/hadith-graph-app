@@ -27,6 +27,7 @@ export interface NodePosition {
 
 export type NodePositionMap = Record<string, NodePosition>;
 export type NodeWidthMap = Record<string, number>;
+export type NarratorLocationMap = Record<string, string[]>;
 
 export type GraphRepresentation = 'merged' | 'trie';
 export type MatnSortMode = 'default' | 'highlights';
@@ -44,6 +45,7 @@ export interface HadithBundle {
   updatedAt: string;
   reports: HadithReport[];
   collectorOverrides?: Record<string, boolean>;
+  narratorLocations?: NarratorLocationMap;
   highlightLegend: HighlightLegendItem[];
   nodePositions: NodePositionMap;
   trieNodePositions?: NodePositionMap;
@@ -76,6 +78,7 @@ export interface GraphNode {
   id: string;
   label: string;
   labelLines: string[];
+  locationLines?: string[];
   matnLines?: string[];
   matnLineSegments?: GraphTextLine[];
   matnAnchorId?: string;

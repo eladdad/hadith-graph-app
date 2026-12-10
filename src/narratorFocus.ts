@@ -1,4 +1,5 @@
-import { AUTHORITY_REPORT_GAP, getAuthorityReportMetrics, getNormalizedFontSizes, wrapTextToWidth } from './graph';
+import { AUTHORITY_REPORT_GAP, getAuthorityReportMetrics, getNarratorNodeText, getNormalizedFontSizes } from './graph';
+import type { GraphBuildOptions } from './graph';
 import { buildVerticalCurve } from './edgeGeometry';
 import { normalizeVerticalSpacing } from './layoutSettings';
 import type { GraphEdge, GraphNode, GraphReportReference, HadithFontSizes, HadithReport, RenderableGraph } from './types';
@@ -128,20 +129,6 @@ const LOCAL_NODE_GAP = 70;
 const LOCAL_PADDING_X = 72;
 const LOCAL_PADDING_Y = 64;
 
-function makeLocalNode(id: string, name: string, fontSize: number): GraphNode {
-  const labelLines = wrapTextToWidth(name, LOCAL_NODE_WIDTH - 32, fontSize);
-  return {
-    id,
-    label: name,
-    labelLines,
-    type: 'narrator',
-    width: LOCAL_NODE_WIDTH,
-    height: Math.max(56, 24 + labelLines.length * (fontSize + 4)),
-    x: 0,
-    y: 0,
-  };
-}
-
 function rowWidth(nodes: GraphNode[]): number {
   return nodes.reduce((width, node) => width + node.width, 0) + Math.max(0, nodes.length - 1) * LOCAL_NODE_GAP;
 }
@@ -179,14 +166,23 @@ function localEdge(
 export function buildNarratorFocusGraph(
   focus: NarratorFocus,
   fontSizes?: Partial<HadithFontSizes>,
-  options: { verticalSpacing?: number } = {},
+  options: Pick<GraphBuildOptions, 'verticalSpacing' | 'narratorLocations'> = {},
 ): RenderableGraph {
   if (focus.reports.length === 0) {
     return { nodes: [], edges: [], width: 900, height: 420, hasCycle: false, shiftX: 0, shiftY: 0 };
   }
   const fontSize = getNormalizedFontSizes(fontSizes).narrator;
   const verticalGap = normalizeVerticalSpacing(options.verticalSpacing);
-  const center = makeLocalNode(`focus:center:${focus.name}`, focus.name, fontSize);
+  const makeLocalNode = (id: string, name: string): GraphNode => ({
+    id,
+    label: name,
+    ...getNarratorNodeText(name, LOCAL_NODE_WIDTH, fontSize, options.narratorLocations),
+    type: 'narrator',
+    width: LOCAL_NODE_WIDTH,
+    x: 0,
+    y: 0,
+  });
+  const center = makeLocalNode(`focus:center:${focus.name}`, focus.name);
   const terminalIds = new Set(focus.cells.filter((cell) => cell.source === null)
     .flatMap((cell) => cell.reports.map((report) => report.id)));
   const terminalReports = focus.reportReferences.filter((report) => terminalIds.has(report.id));
@@ -199,8 +195,8 @@ export function buildNarratorFocusGraph(
   center.height = Math.max(center.height, centerAnnotation.height);
   const centerFootprintWidth = center.width + (centerAnnotation.width > 0
     ? 2 * (AUTHORITY_REPORT_GAP + centerAnnotation.width) : 0);
-  const sources = focus.sources.map((source) => makeLocalNode(`focus:source:${source.name}`, source.name, fontSize));
-  const students = focus.students.map((student) => makeLocalNode(`focus:student:${student.name}`, student.name, fontSize));
+  const sources = focus.sources.map((source) => makeLocalNode(`focus:source:${source.name}`, source.name));
+  const students = focus.students.map((student) => makeLocalNode(`focus:student:${student.name}`, student.name));
   const sourceHeight = Math.max(0, ...sources.map((source) => source.height));
   const studentHeight = Math.max(0, ...students.map((student) => student.height));
   const width = Math.max(900, Math.max(rowWidth(sources), rowWidth(students), centerFootprintWidth) + LOCAL_PADDING_X * 2);

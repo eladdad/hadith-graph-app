@@ -281,7 +281,8 @@ export function GraphCanvas({
 
         const narratorLineStep = narratorFontSize + 4;
         const matnLineStep = matnFontSize + 4;
-        const labelStartDy = -((node.labelLines.length - 1) * narratorLineStep) / 2;
+        const narratorLineCount = node.labelLines.length + (node.locationLines?.length ?? 0);
+        const labelStartDy = -((narratorLineCount - 1) * narratorLineStep) / 2;
         const matnNodeTextStartY = -node.height / 2 + MATN_NODE_HEADER_HEIGHT + matnFontSize + 6;
         const matnNodeTextX = node.width / 2 - MATN_NODE_SIDE_PADDING;
         const handleHeight = Math.max(24, node.height - 18);
@@ -433,6 +434,11 @@ export function GraphCanvas({
               <text textAnchor="middle" className="node-label" style={{ fontSize: `${narratorFontSize}px` }}>
                 {node.labelLines.map((line, index) => (
                   <tspan key={`${node.id}-label-${index}`} x="0" dy={index === 0 ? labelStartDy : narratorLineStep}>
+                    {line}
+                  </tspan>
+                ))}
+                {node.locationLines?.map((line, index) => (
+                  <tspan key={`${node.id}-location-${index}`} x="0" dy={narratorLineStep} className="node-subtitle">
                     {line}
                   </tspan>
                 ))}

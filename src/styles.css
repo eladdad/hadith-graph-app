@@ -53,7 +53,7 @@
   --edge-label: #607358;
   --edge-label-selected: #83492f;
   --node-label: #2f4033;
-  --node-subtitle: #65765e;
+  --node-subtitle: #54634f;
   --selection-fill: rgba(151, 88, 60, 0.1);
   --selection-stroke: #97583c;
   --matn-text: #35443a;
@@ -985,7 +985,7 @@ textarea:focus {
 }
 
 .node-subtitle {
-  font-size: 0.67rem;
+  font-weight: 400;
   fill: var(--node-subtitle);
 }
 

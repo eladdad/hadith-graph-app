@@ -90,12 +90,35 @@ describe('bundle helpers', () => {
     const serialized = bundleToJson(bundle);
     const parsed = parseBundleJson(serialized);
     expect(parsed.bundle).toMatchObject(bundle);
+    expect(parsed.bundle).not.toHaveProperty('narratorLocations');
 
     expect(parseBundleJson('not valid json')).toEqual({
       error: 'Invalid JSON file.',
     });
 
     expect(parseBundleJson(JSON.stringify({})).error).toContain('Unsupported format');
+  });
+
+  it('normalizes and roundtrips optional narrator locations', () => {
+    const bundle = makeBundle([makeReport('r1', ['Zuhri'], 'Wording.')], {
+      narratorLocations: {
+        ' Zuhri ': [' Medina ', 'Western   Arabia', 'Medina'],
+        Zuhri: ['Syria'],
+        'Other narrator': [],
+      },
+    });
+
+    const parsed = parseBundleJson(bundleToJson(bundle));
+    const expected = { Zuhri: ['Medina', 'Western Arabia', 'Syria'], 'Other narrator': [] };
+    expect(parsed.bundle?.narratorLocations).toEqual(expected);
+    expect(parseBundleJson(bundleToJson(parsed.bundle!)).bundle?.narratorLocations).toEqual(expected);
+  });
+
+  it('rejects malformed narrator locations', () => {
+    const bundle = makeBundle([makeReport('r1', ['Zuhri'], 'Wording.')]);
+    for (const narratorLocations of [[], { Zuhri: 'Medina' }, { Zuhri: ['Medina', 1] }, { Zuhri: [' '] }, { ' ': ['Medina'] }]) {
+      expect(parseBundleJson(JSON.stringify({ ...bundle, narratorLocations })).error).toMatch(/narrator ?locations/i);
+    }
   });
 
   it('updates a report note without disturbing the report structure', () => {

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { bundleToJson } from '../src/bundle';
-import { buildRenderableGraph } from '../src/graph';
+import { buildRenderableGraph, getNarratorNodeIdForReport } from '../src/graph';
 import { makeBundle, makeReport, getGraphEdge, getGraphNode, importJson } from './helpers';
 
 function parseTranslate(transform: string | null): { x: number; y: number } {
@@ -97,6 +97,46 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Invalid JSON file.');
     });
+  });
+
+  it('shows imported locations for narrators in merged, trie, and focus graphs', async () => {
+    const user = userEvent.setup();
+    const reports = [
+      makeReport('r1', ['Source A', 'Zuhri', 'Collector'], 'First wording.'),
+      makeReport('r2', ['Source B', 'Zuhri', 'Collector'], 'Second wording.'),
+    ];
+    const collectorLocations = ['Mecca', 'Southern Arabian Peninsula', 'Eastern Mediterranean Coast'];
+    const bundle = makeBundle(reports, {
+      narratorLocations: { Zuhri: ['Medina', 'Hijaz'], Collector: collectorLocations },
+    });
+    const { container } = render(<App />);
+    await importJson(container, bundleToJson(bundle));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Imported'));
+
+    const zuhri = within(getGraphNode(container, 'n:Zuhri'));
+    expect(zuhri.getByText('Zuhri')).toBeInTheDocument();
+    expect(zuhri.getByText('Medina, Hijaz')).toHaveClass('node-subtitle');
+    expect(getGraphNode(container, 'n:Source A').querySelector('.node-subtitle')).toBeNull();
+    const expectWrappedCollectorLocations = (nodeId: string) => {
+      const narrator = getGraphNode(container, nodeId);
+      const locationLines = Array.from(narrator.querySelectorAll('.node-subtitle'));
+      expect(locationLines.length).toBeGreaterThan(1);
+      expect(locationLines.map((line) => line.textContent).join(' ')).toBe(collectorLocations.join(', '));
+      expect(locationLines.every((line) => Number(line.getAttribute('dy')) > 0)).toBe(true);
+    };
+    for (const report of reports) {
+      expectWrappedCollectorLocations(`c:${report.id}`);
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Trie', exact: true }));
+    for (const report of reports) {
+      const id = getNarratorNodeIdForReport(report, 1, 'trie');
+      expect(within(getGraphNode(container, id)).getByText('Medina, Hijaz')).toBeInTheDocument();
+    }
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Zuhri');
+    expect(within(getGraphNode(container, 'focus:center:Zuhri')).getByText('Medina, Hijaz')).toBeInTheDocument();
+    expectWrappedCollectorLocations('focus:student:Collector');
   });
 
   it('removes a shared highlight legend category from the sidebar', async () => {
