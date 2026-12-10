@@ -83,12 +83,15 @@ describe('automatic layout controls', () => {
     await waitFor(() => expect(container.querySelector(`[data-node-id="${parentId}"]`)).not.toBeNull());
     expect(screen.getByText('Automatic layout')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Auto-arrange' })).toBeDisabled();
+    expect(getGraphNode(container, 'n:رسول الله').querySelector('.node-subtitle')).toHaveTextContent('مكة, المدينة');
+    expect(getGraphNode(container, 'n:الحسن البصري').querySelector('.node-subtitle')).toHaveTextContent('البصرة');
     expect(nodeX(container, parentId)).toBeCloseTo(
       (nodeX(container, studentIds[0]) + nodeX(container, studentIds[1])) / 2, 5,
     );
     const exported = await exportBundle(user, blobs);
     expect(exported.reports).toHaveLength(24);
     expect(exported.nodePositions).toEqual({});
+    expect(exported.narratorLocations?.['رسول الله']).toEqual(['مكة', 'المدينة']);
   });
 
   it('preserves imported positions until requested, arranges branches, and restores the exact saved layout', async () => {

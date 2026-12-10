@@ -685,6 +685,11 @@ def build_bundle() -> dict[str, object]:
         else "2026-03-25T00:00:00Z",
         "updatedAt": current_iso(),
         "reports": reports,
+        **(
+            {"narratorLocations": existing_bundle["narratorLocations"]}
+            if existing_bundle and "narratorLocations" in existing_bundle
+            else {}
+        ),
         "highlightLegend": [
             {
                 "id": DRAWIO_HIGHLIGHT_LEGEND[color]["id"],
