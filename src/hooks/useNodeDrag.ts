@@ -168,7 +168,7 @@ export function useNodeDrag({
 }: UseNodeDragParams): UseNodeDragResult {
   const [isDragging, setIsDragging] = useState(false);
   const dragStateRef = useRef<DragState | null>(null);
-  const anchorCountsRef = useRef<AnchorCounts>(buildAnchorCounts(graphNodes));
+  const anchorCountsRef = useRef<AnchorCounts>(createAnchorCounts());
   const nextDragIdRef = useRef(1);
 
   useEffect(() => {

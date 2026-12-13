@@ -10,8 +10,16 @@ import {
 } from 'react';
 import { logDragDebug } from '../debug';
 
-const MIN_ZOOM = 0.005;
+const DEFAULT_MIN_ZOOM = 0.005;
 const MAX_ZOOM = 2.8;
+
+function getFitZoom(container: HTMLDivElement, graphWidth: number, graphHeight: number): number {
+  return Math.min(
+    1,
+    Math.max(1, container.clientWidth - 48) / Math.max(1, graphWidth),
+    Math.max(1, container.clientHeight - 48) / Math.max(1, graphHeight),
+  );
+}
 
 interface PanState {
   startClientX: number;
@@ -104,7 +112,7 @@ export function useGraphViewport({
     }
 
     const pendingViewport = pendingZoomViewportRef.current;
-    if (pendingViewport && Math.abs(pendingViewport.zoom - zoom) < 0.0001) {
+    if (pendingViewport?.zoom === zoom) {
       scrollContainer.scrollLeft = pendingViewport.scrollLeft;
       scrollContainer.scrollTop = pendingViewport.scrollTop;
       viewportRef.current = {
@@ -131,7 +139,7 @@ export function useGraphViewport({
 
     // A same-zoom move does not trigger React's layout effect, so apply its
     // scroll immediately. A zoom change waits until the SVG dimensions commit.
-    if (Math.abs(nextViewport.zoom - committedZoomRef.current) < 0.0001) {
+    if (nextViewport.zoom === committedZoomRef.current) {
       scrollContainer.scrollLeft = nextViewport.scrollLeft;
       scrollContainer.scrollTop = nextViewport.scrollTop;
       viewportRef.current = {
@@ -153,10 +161,7 @@ export function useGraphViewport({
       return;
     }
 
-    const nextZoom = Math.min(1, Math.max(MIN_ZOOM, Math.min(
-      Math.max(1, scrollContainer.clientWidth - 48) / Math.max(1, graphWidth),
-      Math.max(1, scrollContainer.clientHeight - 48) / Math.max(1, graphHeight),
-    )));
+    const nextZoom = getFitZoom(scrollContainer, graphWidth, graphHeight);
     applyViewport({ zoom: nextZoom, scrollLeft: 0, scrollTop: 0 });
   }, [applyViewport, graphHeight, graphWidth]);
 
@@ -167,15 +172,16 @@ export function useGraphViewport({
     }
 
     const candidateZoom = requestedZoom ?? viewportRef.current.zoom;
+    const minimum = Math.min(DEFAULT_MIN_ZOOM, getFitZoom(scrollContainer, graphWidth, graphHeight));
     const nextZoom = Number.isFinite(candidateZoom)
-      ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, candidateZoom))
+      ? Math.min(MAX_ZOOM, Math.max(minimum, candidateZoom))
       : viewportRef.current.zoom;
     applyViewport({
       zoom: nextZoom,
       scrollLeft: Math.max(0, node.x * nextZoom - scrollContainer.clientWidth / 2),
       scrollTop: Math.max(0, node.y * nextZoom - scrollContainer.clientHeight / 2),
     });
-  }, [applyViewport]);
+  }, [applyViewport, graphHeight, graphWidth]);
 
   const clientPointToSvg = useCallback((clientX: number, clientY: number): { x: number; y: number } | null => {
     const svg = svgRef.current;
@@ -262,23 +268,21 @@ export function useGraphViewport({
     const pointerX = event.clientX - rect.left;
     const pointerY = event.clientY - rect.top;
     const currentViewport = pendingZoomViewportRef.current ?? viewportRef.current;
-    const nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, currentViewport.zoom * Math.exp(-deltaY * 0.0015)));
-    if (Math.abs(nextZoom - currentViewport.zoom) < 0.0001) {
+    const minimum = Math.min(DEFAULT_MIN_ZOOM, getFitZoom(scrollContainer, graphWidth, graphHeight));
+    const nextZoom = Math.min(MAX_ZOOM, Math.max(minimum, currentViewport.zoom * Math.exp(-deltaY * 0.0015)));
+    // At full-corpus scale a trackpad step can be well below 0.0001.
+    if (nextZoom === currentViewport.zoom) {
       return;
     }
 
     const graphX = (currentViewport.scrollLeft + pointerX) / currentViewport.zoom;
     const graphY = (currentViewport.scrollTop + pointerY) / currentViewport.zoom;
-    const nextViewport: ViewportState = {
+    applyViewport({
       zoom: nextZoom,
       scrollLeft: graphX * nextZoom - pointerX,
       scrollTop: graphY * nextZoom - pointerY,
-    };
-
-    pendingZoomViewportRef.current = nextViewport;
-    viewportRef.current = nextViewport;
-    setZoom(nextZoom);
-  }, []);
+    });
+  }, [applyViewport, graphHeight, graphWidth]);
 
   useEffect(() => {
     const scrollContainer = graphScrollRef.current;

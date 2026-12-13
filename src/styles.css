@@ -854,6 +854,25 @@ textarea:focus {
   position: relative;
 }
 
+.graph-overview {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.graph-overview canvas {
+  position: absolute;
+}
+
+.graph-overview + .graph-svg {
+  position: relative;
+}
+
+.graph-overview + .graph-svg .selection-box {
+  vector-effect: non-scaling-stroke;
+}
+
 .graph-svg {
   display: block;
   font-family: 'IBM Plex Sans', 'Noto Naskh Arabic', 'Trebuchet MS', sans-serif;

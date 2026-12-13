@@ -92,11 +92,19 @@ export interface GraphNode {
   height: number;
 }
 
+export interface GraphBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface GraphEdge {
   id: string;
   source: string;
   target: string;
   path: string;
+  bounds?: GraphBounds;
   label?: string;
   reports?: GraphReportReference[];
   labelX: number;

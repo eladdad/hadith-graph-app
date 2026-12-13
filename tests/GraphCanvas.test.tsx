@@ -2,6 +2,7 @@ import { createRef, type ComponentProps } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { GraphCanvas } from '../src/components/GraphCanvas';
+import { buildVerticalCurve } from '../src/edgeGeometry';
 import { buildRenderableGraph, MATN_NODE_HEADER_HEIGHT } from '../src/graph';
 import type { GraphNode, RenderableGraph } from '../src/types';
 import { makeGraph, makeReport } from './helpers';
@@ -37,6 +38,62 @@ function canvas(graph: RenderableGraph, overrides: Partial<ComponentProps<typeof
 }
 
 describe('GraphCanvas', () => {
+  it('culls distant nodes and badges but keeps connections crossing the window', () => {
+    const graph = buildRenderableGraph([makeReport('r1', ['Source', 'Student'], 'Body')], {
+      'n:Source': { x: 300, y: 200 }, 'c:r1': { x: 2200, y: 500 }, 'm:r1': { x: 300, y: 800 },
+    });
+    const edge = graph.edges[0];
+    edge.label = '#1';
+    const { container, rerender } = render(canvas(graph, {
+      renderBounds: { left: 700, right: 900, top: 0, bottom: 1000 },
+      selectedEdgeSet: new Set([edge.id]),
+    }));
+    expect(container.querySelector('[data-node-id]')).toBeNull();
+    expect(container.querySelector('.graph-edge.selected')).toBeInTheDocument();
+    expect(container.querySelector('[data-matn-attachment]')).toBeInTheDocument();
+    expect(container.querySelector('.edge-label')).toBeNull();
+
+    rerender(canvas(graph, { renderBounds: { left: 1100, right: 1500, top: 0, bottom: 1000 } }));
+    expect(container.querySelector('.edge-label')).toBeInTheDocument();
+    rerender(canvas(graph, { renderBounds: { left: 0, right: 600, top: 700, bottom: 1000 } }));
+    expect(screen.getByText('Body')).toBeInTheDocument();
+    expect(container.querySelector('.graph-edge')).toBeNull();
+    expect(graph.nodes).toHaveLength(3);
+  });
+
+  it('includes the curve controls when two attachments are nearly level', () => {
+    const { bounds } = buildVerticalCurve({ x: 100, y: 30 }, { x: 200, y: 32 });
+    expect(bounds.top).toBeLessThan(30);
+    expect(bounds.bottom).toBeGreaterThan(32);
+  });
+
+  it('reuses highlight measurements across zoom and remounts, then remeasures changed text layout', () => {
+    const node = makeMatnNode([
+      { width: 80, segments: [{ text: 'Highlighted', width: 80, color: '#ffcc00', highlightId: 'h1' }] },
+    ]);
+    const graph = makeGraph({ nodes: [node] });
+    const measure = vi.spyOn(SVGElement.prototype, 'getBBox');
+    try {
+      const { container, rerender } = render(canvas(graph));
+      expect(measure).toHaveBeenCalledTimes(1);
+      rerender(canvas(graph, { zoom: 0.75 }));
+      rerender(canvas(graph, { renderBounds: { left: 1000, top: 0, right: 2000, bottom: 500 } }));
+      expect(container.querySelector('.matn-highlight-band')).toBeNull();
+      rerender(canvas(graph, { zoom: 0.15 }));
+      rerender(canvas(graph, { zoom: 1.5 }));
+      expect(container.querySelector('.matn-highlight-band')).toHaveAttribute('fill', '#ffcc00');
+      expect(measure).toHaveBeenCalledTimes(1);
+      rerender(canvas(graph, { matnFontSize: 16, isVisible: false }));
+      expect(measure).toHaveBeenCalledTimes(1);
+      rerender(canvas(graph, { matnFontSize: 16 }));
+      expect(measure).toHaveBeenCalledTimes(2);
+      rerender(canvas(makeGraph({ nodes: [{ ...node, width: 400 }] }), { matnFontSize: 16 }));
+      expect(measure).toHaveBeenCalledTimes(3);
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
   it('keeps a matn count selectable when text collapses without treating its badge as a node drag', () => {
     const onNodePointerDown = vi.fn();
     const onSelectReport = vi.fn();

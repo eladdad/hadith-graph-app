@@ -1,4 +1,4 @@
-import { PointerEvent as ReactPointerEvent, RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { PointerEvent as ReactPointerEvent, RefObject, useMemo } from 'react';
 import {
   AUTHORITY_REPORT_GAP,
   getAuthorityReportMetrics,
@@ -6,16 +6,21 @@ import {
   MATN_NODE_SIDE_PADDING,
 } from '../graph';
 import type { SelectionBox } from '../hooks/useBoxSelection';
-import type { GraphNode, RenderableGraph } from '../types';
+import type { GraphBounds, GraphNode, RenderableGraph } from '../types';
+import { GraphOverview } from './GraphOverview';
+import { MatnNodeText, type MatnMeasurementCache } from './MatnNodeText';
 import { ReportCountBadge } from './ReportCountBadge';
 import { buildVerticalCurve, REPORT_COUNT_BADGE_RADIUS } from '../edgeGeometry';
 
+const OVERVIEW_ZOOM = 0.05;
 const MARKER_HIGHLIGHT_ZOOM_THRESHOLD = 0.3;
 const COMPACT_MARKER_WIDTH = 16;
 const MIN_COMPACT_MARKER_HEIGHT = 12;
 
 interface GraphCanvasProps {
   graph: RenderableGraph;
+  isVisible?: boolean;
+  renderBounds?: GraphBounds;
   zoom: number;
   svgRef: RefObject<SVGSVGElement | null>;
   narratorFontSize: number;
@@ -36,15 +41,6 @@ interface GraphCanvasProps {
   focusedNarrator?: string | null;
   selectedStudent?: string | null;
   onSelectStudent?: (name: string) => void;
-}
-
-interface MeasuredMatnHighlightOverlay {
-  key: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  color: string;
 }
 
 interface MatnHighlightMarker {
@@ -90,23 +86,22 @@ function getCollapsedMatnMarkers(node: GraphNode): MatnHighlightMarker[] {
   return markers.length > 0 ? markers : [GENERIC_MATN_MARKER];
 }
 
-function overlaysEqual(
-  left: MeasuredMatnHighlightOverlay[],
-  right: MeasuredMatnHighlightOverlay[],
-): boolean {
-  return left.length === right.length
-    && left.every((overlay, index) => (
-      overlay.key === right[index]?.key
-      && overlay.x === right[index]?.x
-      && overlay.y === right[index]?.y
-      && overlay.width === right[index]?.width
-      && overlay.height === right[index]?.height
-      && overlay.color === right[index]?.color
-    ));
+function intersects(area: GraphBounds, bounds: GraphBounds): boolean {
+  return bounds.left <= area.right && bounds.right >= area.left
+    && bounds.top <= area.bottom && bounds.bottom >= area.top;
+}
+
+function nodeInWindow(node: GraphNode, area: GraphBounds): boolean {
+  const extra = node.attributedReports?.length
+    ? AUTHORITY_REPORT_GAP + getAuthorityReportMetrics(node.attributedReports).width : 0;
+  return node.x - node.width / 2 <= area.right && node.x + node.width / 2 + extra >= area.left
+    && node.y - node.height / 2 <= area.bottom && node.y + node.height / 2 >= area.top;
 }
 
 export function GraphCanvas({
   graph,
+  isVisible = true,
+  renderBounds,
   zoom,
   svgRef,
   narratorFontSize,
@@ -129,59 +124,22 @@ export function GraphCanvas({
   onSelectStudent,
 }: GraphCanvasProps) {
   const showHighlightMarkers = zoom <= MARKER_HIGHLIGHT_ZOOM_THRESHOLD;
-  const highlightSegmentRefs = useRef(new Map<string, SVGTSpanElement>());
-  const [measuredHighlightOverlays, setMeasuredHighlightOverlays] = useState<MeasuredMatnHighlightOverlay[]>([]);
-
-  const setHighlightSegmentRef = useCallback((key: string, element: SVGTSpanElement | null): void => {
-    if (element) {
-      highlightSegmentRefs.current.set(key, element);
-      return;
-    }
-
-    highlightSegmentRefs.current.delete(key);
-  }, []);
-
-  useLayoutEffect(() => {
-    if (showHighlightMarkers) {
-      setMeasuredHighlightOverlays((previous) => (previous.length === 0 ? previous : []));
-      return;
-    }
-
-    const nextOverlays: MeasuredMatnHighlightOverlay[] = [];
-    graph.nodes.forEach((node) => {
-      (node.matnLineSegments ?? []).forEach((line, lineIndex) => {
-        line.segments.forEach((segment, segmentIndex) => {
-          if (!segment.highlightId || !segment.color || segment.text.length === 0) {
-            return;
-          }
-
-          const key = `${node.id}-matn-${lineIndex}-${segmentIndex}`;
-          const segmentElement = highlightSegmentRefs.current.get(key);
-          if (!segmentElement) {
-            return;
-          }
-
-          const { x, y, width, height } = segmentElement.getBBox();
-          nextOverlays.push({
-            key,
-            x,
-            y,
-            width,
-            height,
-            color: segment.color,
-          });
-        });
-      });
-    });
-
-    nextOverlays.sort((left, right) => left.key.localeCompare(right.key));
-    setMeasuredHighlightOverlays((previous) => (overlaysEqual(previous, nextOverlays) ? previous : nextOverlays));
-  }, [graph.nodes, showHighlightMarkers, zoom]);
-
-  const highlightOverlayByKey = useMemo(
-    () => new Map(measuredHighlightOverlays.map((overlay) => [overlay.key, overlay])),
-    [measuredHighlightOverlays],
-  );
+  const overview = renderBounds && zoom <= OVERVIEW_ZOOM && !onSelectStudent && typeof Path2D !== 'undefined';
+  const measurements = useMemo<MatnMeasurementCache>(() => new WeakMap(), [matnFontSize]);
+  const nodes = useMemo(() => renderBounds
+    ? graph.nodes.filter((node) => nodeInWindow(node, renderBounds))
+    : graph.nodes, [graph.nodes, renderBounds]);
+  const edges = useMemo(() => renderBounds
+    ? graph.edges.filter((edge) => !edge.bounds || intersects(renderBounds, edge.bounds))
+    : graph.edges, [graph.edges, renderBounds]);
+  const badges = useMemo(() => edges.filter((edge) => edge.label && edge.reports?.length && (
+    !renderBounds || (edge.labelX >= renderBounds.left && edge.labelX <= renderBounds.right
+      && edge.labelY >= renderBounds.top && edge.labelY <= renderBounds.bottom)
+  )), [edges, renderBounds]);
+  const matns = useMemo(() => showHighlightMarkers
+    ? nodes.filter((node) => node.type === 'matn').map((node) => ({ node, markers: getCollapsedMatnMarkers(node) }))
+    : [], [nodes, showHighlightMarkers]);
+  const narrators = useMemo(() => nodes.filter((node) => node.type === 'narrator'), [nodes]);
   const badgeRevision = useMemo(() => ({ graph, zoom }), [graph, zoom]);
   const nodeLabels = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node.label])), [graph.nodes]);
   const matnAttachments = useMemo(() => {
@@ -195,12 +153,50 @@ export function GraphCanvas({
         { x: matn.x, y: matn.y - direction * matn.height / 2 },
         direction,
       );
-      return [{ id: matn.id, path: curve.path }];
+      return [{ id: matn.id, path: curve.path, bounds: curve.bounds }];
     });
   }, [graph.nodes]);
+  const attachments = useMemo(() => renderBounds
+    ? matnAttachments.filter((link) => intersects(renderBounds, link.bounds))
+    : matnAttachments, [matnAttachments, renderBounds]);
+
+  // A single transparent rectangle per node keeps native SVG hit testing,
+  // without laying out thousands of text spans and badges at overview scale.
+  const overviewTargets = useMemo(() => overview && nodes.map((node) => (
+    <rect
+      key={node.id}
+      data-node-id={node.id}
+      data-node-type={node.type}
+      className="node-group"
+      x={node.x - node.width / 2}
+      y={node.y - node.height / 2}
+      width={node.width}
+      height={node.height}
+      fill="transparent"
+    >
+      <title>{node.label}</title>
+    </rect>
+  )), [nodes, overview]);
+
+  // Hidden SVG text has empty bounding boxes. Defer mounting the drawing
+  // until the graph is visible, including after edits in the Matns view.
+  if (!isVisible) return null;
 
   return (
     <>
+    {overview && (
+      <GraphOverview
+        bounds={renderBounds}
+        zoom={zoom}
+        edges={edges}
+        attachments={attachments}
+        narrators={narrators}
+        matns={matns}
+        selectedSet={selectedSet}
+        selectedEdgeSet={selectedEdgeSet}
+        focusedNarrator={focusedNarrator}
+      />
+    )}
     <svg
       ref={svgRef}
       width={graph.width * zoom}
@@ -234,7 +230,7 @@ export function GraphCanvas({
         </marker>
       </defs>
 
-      {matnAttachments.map((attachment) => (
+      {!overview && attachments.map((attachment) => (
         <path
           key={attachment.id}
           d={attachment.path}
@@ -243,7 +239,7 @@ export function GraphCanvas({
         />
       ))}
 
-      {graph.edges.map((edge) => (
+      {!overview && edges.map((edge) => (
         <g key={edge.id} data-edge-path-id={edge.id}>
           <path
             d={edge.path}
@@ -264,7 +260,22 @@ export function GraphCanvas({
         />
       ) : null}
 
-      {graph.nodes.map((node) => {
+      {overview ? (
+        <g
+          onPointerDown={(event) => {
+            const id = (event.target as SVGElement).dataset.nodeId;
+            if (id) onNodePointerDown(event, id);
+          }}
+          onDoubleClick={(event) => {
+            const { nodeId, nodeType } = (event.target as SVGElement).dataset;
+            if (!nodeId || nodeType !== 'narrator') return;
+            const label = nodeLabels.get(nodeId);
+            if (label) onFocusNarrator?.(label);
+          }}
+        >
+          {overviewTargets}
+        </g>
+      ) : nodes.map((node) => {
         const selected = selectedSet.has(node.id);
         const isStudent = Boolean(onSelectStudent && node.id.startsWith('focus:student:'));
         const className = [
@@ -280,10 +291,8 @@ export function GraphCanvas({
           .join(' ');
 
         const narratorLineStep = narratorFontSize + 4;
-        const matnLineStep = matnFontSize + 4;
         const narratorLineCount = node.labelLines.length + (node.locationLines?.length ?? 0);
         const labelStartDy = -((narratorLineCount - 1) * narratorLineStep) / 2;
-        const matnNodeTextStartY = -node.height / 2 + MATN_NODE_HEADER_HEIGHT + matnFontSize + 6;
         const matnNodeTextX = node.width / 2 - MATN_NODE_SIDE_PADDING;
         const handleHeight = Math.max(24, node.height - 18);
         const handleY = -handleHeight / 2;
@@ -374,61 +383,9 @@ export function GraphCanvas({
                     />
                   </>
                 ) : null}
-                {(node.matnLineSegments ?? []).map((line, index) => {
-                  const lineY = matnNodeTextStartY + index * matnLineStep;
-
-                  return (
-                    <g key={`${node.id}-matn-line-${index}`}>
-                      {!showHighlightMarkers ? (
-                        <>
-                          {line.segments.map((segment, segmentIndex) => {
-                            const segmentKey = `${node.id}-matn-${index}-${segmentIndex}`;
-                            const overlay = highlightOverlayByKey.get(segmentKey);
-                            if (!overlay) {
-                              return null;
-                            }
-
-                            return (
-                              <g key={`${segmentKey}-overlay`}>
-                                <rect
-                                  x={overlay.x - 3}
-                                  y={overlay.y - 1}
-                                  width={overlay.width + 6}
-                                  height={overlay.height + 4}
-                                  rx={5}
-                                  className="matn-highlight-band"
-                                  fill={overlay.color}
-                                />
-                              </g>
-                            );
-                          })}
-                          <text
-                            x={matnNodeTextX}
-                            y={lineY}
-                            textAnchor="end"
-                            xmlSpace="preserve"
-                            className="matn-node-text"
-                            style={{
-                              fontSize: `${matnFontSize}px`,
-                            }}
-                          >
-                            {line.segments.map((segment, segmentIndex) => (
-                              <tspan
-                                key={`${node.id}-matn-${index}-${segmentIndex}`}
-                                ref={segment.highlightId && segment.color
-                                  ? (element) => setHighlightSegmentRef(`${node.id}-matn-${index}-${segmentIndex}`, element)
-                                  : undefined}
-                                fill={segment.color ?? undefined}
-                              >
-                                {segment.text.length > 0 ? segment.text : '\u00a0'}
-                              </tspan>
-                            ))}
-                          </text>
-                        </>
-                      ) : null}
-                    </g>
-                  );
-                })}
+                {!showHighlightMarkers && (
+                  <MatnNodeText node={node} fontSize={matnFontSize} measurements={measurements} />
+                )}
               </>
             ) : (
               <text textAnchor="middle" className="node-label" style={{ fontSize: `${narratorFontSize}px` }}>
@@ -463,7 +420,7 @@ export function GraphCanvas({
         );
       })}
       {/* Keep badges above every path and node so crossings cannot intercept clicks. */}
-      {graph.edges.filter((edge) => edge.label && edge.reports?.length).map((edge) => (
+      {!overview && badges.map((edge) => (
         <g key={`badge:${edge.id}`} data-edge-id={edge.id}>
           <g className={selectedEdgeSet.has(edge.id) ? 'edge-label selected' : 'edge-label'}>
             <ReportCountBadge
@@ -481,7 +438,7 @@ export function GraphCanvas({
         </g>
       ))}
     </svg>
-    {showHighlightMarkers ? (
+    {showHighlightMarkers && !overview ? (
       // No viewBox: one unit in this overlay is one CSS pixel. Zoom only
       // changes the stack's anchor position, never its dimensions or spacing.
       <svg
@@ -490,8 +447,7 @@ export function GraphCanvas({
         height={graph.height * zoom}
         style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}
       >
-        {graph.nodes.filter((node) => node.type === 'matn').map((node) => {
-          const markers = getCollapsedMatnMarkers(node);
+        {matns.map(({ node, markers }) => {
           const availableHeight = Math.max(1, node.height - MATN_NODE_HEADER_HEIGHT - 16);
           const baseGap = Math.min(10, availableHeight / (markers.length * 2));
           const baseHeight = Math.min(42, (availableHeight - baseGap * (markers.length - 1)) / markers.length);

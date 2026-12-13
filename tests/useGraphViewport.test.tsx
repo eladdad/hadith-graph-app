@@ -1,6 +1,7 @@
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useGraphViewport } from '../src/hooks/useGraphViewport';
+import { useGraphWindow } from '../src/hooks/useGraphWindow';
 
 function container(width = 1000, height = 600): HTMLDivElement {
   const node = document.createElement('div');
@@ -13,6 +14,49 @@ function container(width = 1000, height = 600): HTMLDivElement {
 }
 
 describe('useGraphViewport navigation', () => {
+  it('buffers nearby panning and updates the graph window on big moves, zoom and resize', () => {
+    let resize!: () => void;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(update: () => void) { resize = update; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const scroller = document.createElement('div');
+      let width = 900;
+      Object.defineProperties(scroller, {
+        clientWidth: { get: () => width },
+        clientHeight: { value: 500 },
+      });
+      const ref = { current: scroller };
+      const { result, rerender, unmount } = renderHook(
+        ({ zoom, count }) => useGraphWindow(ref, zoom, count),
+        { initialProps: { zoom: 1, count: 2500 } },
+      );
+      const initial = result.current;
+      expect(initial!.right).toBeGreaterThan(width);
+      scroller.scrollLeft = 30;
+      fireEvent.scroll(scroller);
+      expect(result.current).toBe(initial);
+      scroller.scrollLeft = 5000;
+      scroller.scrollTop = 500;
+      fireEvent.scroll(scroller);
+      expect(result.current!.left).toBeGreaterThan(initial!.right);
+      expect(result.current!.right).toBeGreaterThan(5900);
+      rerender({ zoom: 0.5, count: 2500 });
+      expect(result.current!.top).toBeLessThan(1000);
+      expect(result.current!.bottom).toBeGreaterThan(2000);
+      width = 1600;
+      act(resize);
+      expect(result.current!.right).toBeGreaterThan(13200);
+      rerender({ zoom: 0.5, count: 30 });
+      expect(result.current).toBeUndefined();
+      unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('fits a corpus wider than the old zoom limit and uses the current graph dimensions', () => {
     const { result, rerender } = renderHook((size) => useGraphViewport(size), {
       initialProps: { graphWidth: 119000, graphHeight: 3680 },
@@ -26,6 +70,17 @@ describe('useGraphViewport navigation', () => {
     expect(result.current.zoom).toBeCloseTo(952 / 119000);
     expect(scroll.scrollLeft).toBe(0);
     expect(scroll.scrollTop).toBe(0);
+
+    rerender({ graphWidth: 500000, graphHeight: 6000 });
+    act(() => result.current.fitGraph());
+    const fitScale = 952 / 500000;
+    expect(result.current.zoom).toBeCloseTo(fitScale, 8);
+    fireEvent.wheel(scroll, { deltaY: -1, clientX: 400, clientY: 200 });
+    expect(result.current.zoom).toBeGreaterThan(fitScale);
+    fireEvent.wheel(scroll, { deltaY: 100, clientX: 400, clientY: 200 });
+    expect(result.current.zoom).toBeCloseTo(fitScale, 8);
+    act(() => result.current.centerOnNode({ x: 250000, y: 3000 }, fitScale));
+    expect(result.current.zoom).toBeCloseTo(fitScale, 8);
 
     rerender({ graphWidth: 800, graphHeight: 400 });
     act(() => result.current.fitGraph());

@@ -24,6 +24,7 @@ import { SidebarControls } from './components/SidebarControls';
 import { buildRenderableGraph, clampFontSize } from './graph';
 import { useBoxSelection } from './hooks/useBoxSelection';
 import { useGraphViewport } from './hooks/useGraphViewport';
+import { useGraphWindow } from './hooks/useGraphWindow';
 import { useNodeDrag } from './hooks/useNodeDrag';
 import { useNodeResize } from './hooks/useNodeResize';
 import { useReportEditor } from './hooks/useReportEditor';
@@ -191,6 +192,7 @@ function App() {
     graphWidth: graph.width,
     graphHeight: graph.height,
   });
+  const renderBounds = useGraphWindow(viewport.graphScrollRef, viewport.zoom, graph.nodes.length);
 
   useEffect(() => {
     setSavedLayoutRestore((previous) => previous && previous.reports !== bundle.reports ? null : previous);
@@ -990,6 +992,8 @@ function App() {
             >
               <GraphCanvas
                 graph={graph}
+                isVisible={workspaceView === 'graph'}
+                renderBounds={renderBounds}
                 zoom={viewport.zoom}
                 svgRef={viewport.svgRef}
                 narratorFontSize={bundle.fontSizes.narrator}
@@ -1040,8 +1044,8 @@ function App() {
               <span><i className="graph-key-narrator" aria-hidden="true" /> Narrator</span>
               <span><i className="graph-key-matn" aria-hidden="true" /> Matn</span>
             </div>
-            <span className="graph-hint">{isLocalFocus ? 'Click a student to highlight sources · Double-click a narrator to focus' : 'Drag nodes to arrange · Double-click a narrator to focus'} <span aria-hidden="true">·</span> Ctrl + scroll to zoom</span>
-            <span className="graph-zoom">{Math.round(viewport.zoom * 100)}%</span>
+            <span className="graph-hint">{isLocalFocus ? 'Click a student to highlight sources · Double-click a narrator to focus' : 'Drag nodes to arrange · Double-click a narrator to focus'} <span aria-hidden="true">·</span> Scroll to zoom</span>
+            <span className="graph-zoom">{Number((viewport.zoom * 100).toFixed(viewport.zoom < 0.01 ? 2 : 0))}%</span>
           </div>
         </section>
 

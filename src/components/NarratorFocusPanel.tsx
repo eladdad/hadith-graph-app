@@ -37,7 +37,12 @@ export function NarratorFocusControls({
   const [query, setQuery] = useState('');
   const visibleOptions = useMemo(() => {
     const search = searchableName(query.trim());
-    return options.filter((option) => option.name === narrator || searchableName(option.name).includes(search));
+    return options.filter((option) => option.name === narrator || searchableName(option.name).includes(search))
+      .map((option) => (
+        <option key={option.name} value={option.name}>
+          {option.name} ({option.reportCount})
+        </option>
+      ));
   }, [options, narrator, query]);
 
   return (
@@ -61,11 +66,7 @@ export function NarratorFocusControls({
             onChange={(event) => onNarratorChange(event.target.value || null)}
           >
             <option value="">Choose a narrator…</option>
-            {visibleOptions.map((option) => (
-              <option key={option.name} value={option.name}>
-                {option.name} ({option.reportCount})
-              </option>
-            ))}
+            {visibleOptions}
           </select>
         </label>
       </div>

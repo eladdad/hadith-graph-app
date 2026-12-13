@@ -943,11 +943,9 @@ function buildEdges(indexedGraph: IndexedGraph, nodes: GraphNode[]): GraphEdge[]
       id: edgeId,
       source: edge.source,
       target: edge.target,
-      path: curve.path,
+      ...curve,
       label: showReports ? [...edge.reports.values()].map((report) => `#${report.number}`).join(', ') : undefined,
       reports: [...edge.reports.values()],
-      labelX: curve.labelX,
-      labelY: curve.labelY,
     });
   }
 

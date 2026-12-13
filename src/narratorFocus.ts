@@ -155,11 +155,9 @@ function localEdge(
     id: `${source.id}->${target.id}`,
     source: source.id,
     target: target.id,
-    path: curve.path,
+    ...curve,
     label: reports.map((report) => `#${report.number}`).join(', '),
     reports,
-    labelX: curve.labelX,
-    labelY: curve.labelY,
   };
 }
 
