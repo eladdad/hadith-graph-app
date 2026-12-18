@@ -68,7 +68,11 @@ function compareBoundaryNames(a: string | null, b: string | null): number {
   return a.localeCompare(b, 'ar');
 }
 
-export function getNarratorFocus(reports: HadithReport[], name: string): NarratorFocus {
+export function getNarratorFocus(
+  reports: HadithReport[],
+  name: string,
+  reportNumbers?: ReadonlyMap<string, number>,
+): NarratorFocus {
   const matchingReports: HadithReport[] = [];
   const reportReferences: GraphReportReference[] = [];
   const sources = new Map<string, FocusNeighbor>();
@@ -79,7 +83,7 @@ export function getNarratorFocus(reports: HadithReport[], name: string): Narrato
     if (!report.isnad.includes(name)) {
       return;
     }
-    const reference = { id: report.id, number: index + 1 };
+    const reference = { id: report.id, number: reportNumbers?.get(report.id) ?? index + 1 };
     matchingReports.push(report);
     reportReferences.push(reference);
     report.isnad.forEach((narrator, narratorIndex) => {

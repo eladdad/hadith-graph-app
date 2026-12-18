@@ -30,6 +30,10 @@ Use the **Matns** button in the header for a text-only comparison view. By defau
 
 In Matns, select labels under **Filter by matn elements**, then use **Match elements** to choose **All selected elements** (AND, the default) or **Any selected element** (OR). Label counts show how many reports in the full bundle contain each element. Use **Hide elements** to collapse the panel and **Show elements** to reopen it; selected filters and the matching mode remain active while the panel is hidden. **Clear filters** restores all reports and remains available while active filters are hidden. Filtering preserves report numbers and the chosen order; it does not change the bundle or graph.
 
+In **Transmission graph**, open **Matn elements** and pick one or more highlight labels. The graph shows the chains, matns, and report counts for matching reports. **Match elements** works as in Matns, with separate selections for each view. You can also focus a narrator to explore just their matching reports. When both filters are active, **Clear focus** keeps your element filters and **Clear elements** keeps the narrator focus.
+
+Use **Filters** to hide or show the entire filter row without changing the results. Filtered layouts are temporary. Clearing the filters restores the full graph's positions, and **Export JSON** always includes the entire bundle.
+
 The graph's **Matn order** menu offers **Default** and **By elements/highlights** in merged, trie, and complete-report focus views. Highlight ordering uses the same similarity measure as the Matns view and can increase edge crossings. Switching back to Default restores the original automatic or saved layout. Manual adjustments in the highlight-ordered view last for the session and stay separate from the default positions exported in the bundle. Saving report or highlight changes reapplies the similarity order.
 
 - Multi-select with box drag on empty canvas.

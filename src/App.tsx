@@ -6,6 +6,7 @@ import {
   getEdgeIdsForReport,
   getMatnNodeIdForReport,
   getNodeIdsForReport,
+  getReportIdForMatnNode,
   makeExportFilename,
   parseBundleJson,
   removeHighlightLegendItemFromBundle,
@@ -15,6 +16,7 @@ import {
 import { getCollectorNarrators } from './collectors';
 import { AboutDialog } from './components/AboutDialog';
 import { GraphCanvas } from './components/GraphCanvas';
+import { GraphElementFilter } from './components/MatnElementFilters';
 import { MatnView } from './components/MatnView';
 import { NarratorFocusControls, NarratorFocusReport } from './components/NarratorFocusPanel';
 import { ReportEditorPanel } from './components/ReportEditorPanel';
@@ -25,6 +27,7 @@ import { buildRenderableGraph, clampFontSize } from './graph';
 import { useBoxSelection } from './hooks/useBoxSelection';
 import { useGraphViewport } from './hooks/useGraphViewport';
 import { useGraphWindow } from './hooks/useGraphWindow';
+import { useMatnElementFilters } from './hooks/useMatnElementFilters';
 import { useNodeDrag } from './hooks/useNodeDrag';
 import { useNodeResize } from './hooks/useNodeResize';
 import { useReportEditor } from './hooks/useReportEditor';
@@ -41,8 +44,7 @@ type ThemeMode = 'light' | 'dark';
 
 interface SavedLayoutRestore {
   positions: NodePositionMap;
-  scope: string | null;
-  representation: GraphRepresentation;
+  viewKey: string;
   matnSort: MatnSortMode;
   reports: HadithBundle['reports'];
 }
@@ -88,13 +90,14 @@ function getValidatedExampleBundle(): { bundle?: HadithBundle; error?: string } 
 function App() {
   const [bundle, setBundle] = useState<HadithBundle>(() => createEmptyBundle('My Hadith Bundle'));
   const [message, setMessage] = useState('Ready. Create reports and drag nodes to arrange your graph.');
-  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [allSelectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(true);
   const [workspaceView, setWorkspaceView] = useState<'graph' | 'matns'>('graph');
   const [isNoteEditorOpen, setIsNoteEditorOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const [focusedNarrator, setFocusedNarrator] = useState<string | null>(null);
   const [focusMode, setFocusMode] = useState<NarratorFocusMode>('local');
   const [representation, setRepresentation] = useState<GraphRepresentation>('merged');
@@ -105,21 +108,40 @@ function App() {
   const [savedLayoutRestore, setSavedLayoutRestore] = useState<SavedLayoutRestore | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const fullGraphViewport = useRef<{ zoom: number; scrollLeft: number; scrollTop: number; representation: GraphRepresentation; matnSort: MatnSortMode } | null>(null);
+  const fullGraphViewport = useRef<{ zoom: number; scrollLeft: number; scrollTop: number; viewKey: string; matnSort: MatnSortMode } | null>(null);
   const fitLayoutAfterUpdate = useRef(false);
   const collectorNarrators = useMemo(
     () => getCollectorNarrators(bundle.reports, bundle.collectorOverrides),
     [bundle.reports, bundle.collectorOverrides],
   );
-  const narratorOptions = useMemo(() => getNarratorOptions(bundle.reports), [bundle.reports]);
-  const focus = useMemo(
-    () => focusedNarrator ? getNarratorFocus(bundle.reports, focusedNarrator) : null,
-    [bundle.reports, focusedNarrator],
+  const reportNumbers = useMemo(
+    () => new Map(bundle.reports.map((report, index) => [report.id, index + 1])),
+    [bundle.reports],
   );
+
+  const elementFilters = useMatnElementFilters(bundle.reports, bundle.highlightLegend);
+  const { visibleReports, ids: elementIds, match, reset: resetElements } = elementFilters;
+  const hasElements = elementIds.length > 0;
+  const filterKey = hasElements ? JSON.stringify([match, [...elementIds].sort()]) : '';
+  const narratorOptions = useMemo(() => {
+    const options = getNarratorOptions(visibleReports);
+    // Keep a zero-result intersection active until the user clears it.
+    if (focusedNarrator && !options.some((option) => option.name === focusedNarrator)
+      && bundle.reports.some((report) => report.isnad.includes(focusedNarrator))) {
+      options.push({ name: focusedNarrator, reportCount: 0 });
+    }
+    return options;
+  }, [visibleReports, focusedNarrator, bundle.reports]);
+  const focus = useMemo(
+    () => focusedNarrator ? getNarratorFocus(visibleReports, focusedNarrator, reportNumbers) : null,
+    [visibleReports, focusedNarrator, reportNumbers],
+  );
+  const graphReports = focus?.reports ?? visibleReports;
   const isLocalFocus = focus !== null && focusMode === 'local';
-  const focusPositionKey = JSON.stringify([focusedNarrator, representation]);
-  const currentSavedPositions = matnSort === 'highlights' ? highlightPositions[focusPositionKey] ?? EMPTY_NODE_POSITIONS
-    : focusedNarrator ? focusPositions[focusPositionKey] ?? EMPTY_NODE_POSITIONS
+  const isFiltered = focusedNarrator !== null || hasElements;
+  const viewKey = JSON.stringify([focusedNarrator, representation, filterKey]);
+  const currentSavedPositions = matnSort === 'highlights' ? highlightPositions[viewKey] ?? EMPTY_NODE_POSITIONS
+    : isFiltered ? focusPositions[viewKey] ?? EMPTY_NODE_POSITIONS
     : representation === 'trie' ? bundle.trieNodePositions ?? EMPTY_NODE_POSITIONS : bundle.nodePositions;
   const studentFocus = useMemo(
     () => isLocalFocus && focus && selectedStudent ? getStudentFocus(focus, selectedStudent) : null,
@@ -129,18 +151,13 @@ function App() {
     () => studentFocus ? new Set(studentFocus.reports.map((report) => report.id)) : undefined,
     [studentFocus],
   );
-  const reportNumbers = useMemo(
-    () => new Map(bundle.reports.map((report, index) => [report.id, index + 1])),
-    [bundle.reports],
-  );
-
   const graph = useMemo(
     () => {
       const layoutOptions = { verticalSpacing: bundle.verticalSpacing, narratorLocations: bundle.narratorLocations };
       if (isLocalFocus && focus) return buildNarratorFocusGraph(focus, bundle.fontSizes, layoutOptions);
 
       return buildRenderableGraph(
-        focus?.reports ?? bundle.reports,
+        graphReports,
         currentSavedPositions,
         bundle.nodeWidths,
         bundle.fontSizes,
@@ -148,10 +165,18 @@ function App() {
         { ...layoutOptions, reportNumbers, representation, matnSort, collectorNarrators },
       );
     },
-    [bundle.reports, currentSavedPositions, bundle.nodeWidths, bundle.fontSizes, bundle.highlightLegend,
+    [graphReports, currentSavedPositions, bundle.nodeWidths, bundle.fontSizes, bundle.highlightLegend,
       bundle.verticalSpacing, bundle.narratorLocations, focus, isLocalFocus, reportNumbers, representation, matnSort, collectorNarrators],
   );
 
+  // Keep editor drafts intact, but don't light up a shared chain for a hidden report.
+  const selectedNodeIds = useMemo(() => {
+    if (!isFiltered || !allSelectedNodeIds.length) return allSelectedNodeIds;
+    const visible = new Set(graph.nodes.map((node) => node.id));
+    const selected = allSelectedNodeIds.filter((id) => visible.has(id));
+    if (allSelectedNodeIds.some(getReportIdForMatnNode) && !selected.some(getReportIdForMatnNode)) return [];
+    return selected;
+  }, [isFiltered, allSelectedNodeIds, graph.nodes]);
   const selectedSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);
   const highlightUsageCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -212,51 +237,42 @@ function App() {
 
   const setGraphLayoutBundle: Dispatch<SetStateAction<HadithBundle>> = useCallback((action) => {
     if (isLocalFocus) return;
-    if (matnSort === 'highlights') {
-      // Similarity layouts belong to this view, preserving default coordinates.
-      setHighlightPositions((previous) => {
-        const viewBundle = { ...bundle, nodePositions: previous[focusPositionKey] ?? EMPTY_NODE_POSITIONS };
+    if (matnSort === 'highlights' || isFiltered) {
+      // A filtered graph has its own coordinates, separate from the full bundle.
+      const setPositions = matnSort === 'highlights' ? setHighlightPositions : setFocusPositions;
+      setPositions((previous) => {
+        const viewBundle = { ...bundle, nodePositions: previous[viewKey] ?? EMPTY_NODE_POSITIONS };
         const next = typeof action === 'function' ? action(viewBundle) : action;
-        return { ...previous, [focusPositionKey]: next.nodePositions };
+        return { ...previous, [viewKey]: next.nodePositions };
       });
       return;
     }
-    if (!focusedNarrator) {
-      if (representation === 'merged') {
-        setBundle(action);
-      } else {
-        setBundle((previous) => {
-          const viewBundle = { ...previous, nodePositions: previous.trieNodePositions ?? EMPTY_NODE_POSITIONS };
-          const next = typeof action === 'function' ? action(viewBundle) : action;
-          return { ...next, nodePositions: previous.nodePositions, trieNodePositions: next.nodePositions };
-        });
-      }
-      return;
+    if (representation === 'merged') {
+      setBundle(action);
+    } else {
+      setBundle((previous) => {
+        const viewBundle = { ...previous, nodePositions: previous.trieNodePositions ?? EMPTY_NODE_POSITIONS };
+        const next = typeof action === 'function' ? action(viewBundle) : action;
+        return { ...next, nodePositions: previous.nodePositions, trieNodePositions: next.nodePositions };
+      });
     }
-    // Focus coordinates belong to a view; they must not overwrite the saved
-    // positions of shared narrators in the full corpus.
-    setFocusPositions((previous) => {
-      const viewBundle = { ...bundle, nodePositions: previous[focusPositionKey] ?? EMPTY_NODE_POSITIONS };
-      const next = typeof action === 'function' ? action(viewBundle) : action;
-      return { ...previous, [focusPositionKey]: next.nodePositions };
-    });
-  }, [bundle, focusedNarrator, focusPositionKey, isLocalFocus, representation, matnSort]);
+  }, [bundle, isFiltered, viewKey, isLocalFocus, representation, matnSort]);
 
-  const canAutoArrange = !isLocalFocus && Object.keys(currentSavedPositions).length > 0;
+  const canAutoArrange = !isLocalFocus && graphReports.length > 0 && Object.keys(currentSavedPositions).length > 0;
   const canRestoreSavedLayout = savedLayoutRestore !== null
-    && savedLayoutRestore.scope === focusedNarrator && savedLayoutRestore.representation === representation
+    && savedLayoutRestore.viewKey === viewKey
     && savedLayoutRestore.matnSort === matnSort
     && savedLayoutRestore.reports === bundle.reports;
 
   const handleAutoArrange = useCallback((): void => {
     if (!canAutoArrange) return;
-    setSavedLayoutRestore({ positions: currentSavedPositions, scope: focusedNarrator, representation, matnSort, reports: bundle.reports });
+    setSavedLayoutRestore({ positions: currentSavedPositions, viewKey, matnSort, reports: bundle.reports });
     fitLayoutAfterUpdate.current = true;
     setGraphLayoutBundle((previous) => ({ ...previous, nodePositions: {}, updatedAt: new Date().toISOString() }));
-    setMessage(matnSort === 'highlights' ? 'Reapplied highlight ordering. The default graph layout is preserved.' : focusedNarrator
-      ? 'Automatically arranged this narrator focus view. The full graph layout is preserved.'
+    setMessage(matnSort === 'highlights' ? 'Reapplied highlight ordering. The default graph layout is preserved.' : isFiltered
+      ? 'Automatically arranged this filtered view. The full graph layout is preserved.'
       : 'Automatically arranged the graph. Export JSON to save it, or restore the saved layout.');
-  }, [canAutoArrange, currentSavedPositions, focusedNarrator, representation, matnSort, bundle.reports, setGraphLayoutBundle]);
+  }, [canAutoArrange, currentSavedPositions, isFiltered, viewKey, matnSort, bundle.reports, setGraphLayoutBundle]);
 
   const handleRestoreSavedLayout = useCallback((): void => {
     if (!canRestoreSavedLayout || isLocalFocus || !savedLayoutRestore) return;
@@ -265,10 +281,10 @@ function App() {
       ...previous, nodePositions: savedLayoutRestore.positions, updatedAt: new Date().toISOString(),
     }));
     setSavedLayoutRestore(null);
-    setMessage(matnSort === 'highlights' ? 'Restored the highlight-ordered view layout. The default graph layout is preserved.' : focusedNarrator
-      ? 'Restored the saved layout for this narrator focus view. The full graph layout is preserved.'
+    setMessage(matnSort === 'highlights' ? 'Restored the highlight-ordered view layout. The default graph layout is preserved.' : isFiltered
+      ? 'Restored the saved layout for this filtered view. The full graph layout is preserved.'
       : 'Restored the saved graph layout.');
-  }, [canRestoreSavedLayout, isLocalFocus, savedLayoutRestore, setGraphLayoutBundle, focusedNarrator, matnSort]);
+  }, [canRestoreSavedLayout, isLocalFocus, savedLayoutRestore, setGraphLayoutBundle, isFiltered, matnSort]);
 
   const { isDragging, handleNodePointerDown: onNodePointerDownRaw } = useNodeDrag({
     graphNodes: graph.nodes,
@@ -279,7 +295,7 @@ function App() {
     clientPointToSvg: viewport.clientPointToSvg,
     setBundle: setGraphLayoutBundle,
     onDragCommitted: (movedCount, snapped) => {
-      setMessage(matnSort === 'highlights' ? 'Arranged this highlight-ordered view. The default graph layout is preserved.' : focusedNarrator ? 'Arranged this narrator focus view. The full graph layout is preserved.' : (
+      setMessage(matnSort === 'highlights' ? 'Arranged this highlight-ordered view. The default graph layout is preserved.' : isFiltered ? 'Arranged this filtered view. The full graph layout is preserved.' : (
         snapped
           ? `Moved ${movedCount} selected node(s) and aligned them to nearby anchor lines. Export JSON to save this layout.`
           : `Moved ${movedCount} selected node(s). Export JSON to save this layout.`
@@ -291,25 +307,20 @@ function App() {
     // Card widths belong to reports; only the active view's coordinate is released.
     setBundle((previous) => {
       const next = { ...previous, nodeWidths: { ...previous.nodeWidths, [nodeId]: width } };
-      if (focusedNarrator || matnSort === 'highlights') return next;
+      if (isFiltered || matnSort === 'highlights') return next;
       const positions = { ...(representation === 'trie' ? previous.trieNodePositions : previous.nodePositions) };
       delete positions[nodeId];
       return representation === 'trie' ? { ...next, trieNodePositions: positions } : { ...next, nodePositions: positions };
     });
-    if (matnSort === 'highlights') {
-      setHighlightPositions((previous) => {
-        const positions = { ...previous[focusPositionKey] };
+    if (matnSort === 'highlights' || isFiltered) {
+      const setPositions = matnSort === 'highlights' ? setHighlightPositions : setFocusPositions;
+      setPositions((previous) => {
+        const positions = { ...previous[viewKey] };
         delete positions[nodeId];
-        return { ...previous, [focusPositionKey]: positions };
-      });
-    } else if (focusedNarrator) {
-      setFocusPositions((previous) => {
-        const positions = { ...previous[focusPositionKey] };
-        delete positions[nodeId];
-        return { ...previous, [focusPositionKey]: positions };
+        return { ...previous, [viewKey]: positions };
       });
     }
-  }, [focusedNarrator, focusPositionKey, representation, matnSort]);
+  }, [isFiltered, viewKey, representation, matnSort]);
 
   const { isResizing, handleResizePointerDown: onResizePointerDownRaw } = useNodeResize({
     clientPointToSvg: viewport.clientPointToSvg,
@@ -317,7 +328,7 @@ function App() {
     setBundle,
     onResize: handleMatnWidthChange,
     onResizeCommitted: () => {
-      setMessage(matnSort === 'highlights'
+      setMessage(matnSort === 'highlights' || isFiltered
         ? 'Matn node resized. Export JSON to save its width. The default graph layout is preserved.'
         : 'Matn node resized. Export JSON to save width and layout.');
     },
@@ -346,12 +357,14 @@ function App() {
     setMessage,
   });
 
+  const graphReport = reportEditor.editingReport && graphReports.includes(reportEditor.editingReport)
+    ? reportEditor.editingReport : null;
   const selectedEdgeSet = useMemo(
     () => new Set(isLocalFocus
       ? graph.edges.filter((edge) => edge.reports?.some((report) => studentReportIds
-        ? studentReportIds.has(report.id) : report.id === reportEditor.editingReport?.id)).map((edge) => edge.id)
-      : reportEditor.editingReport ? getEdgeIdsForReport(reportEditor.editingReport, representation, collectorNarrators) : []),
-    [graph.edges, isLocalFocus, reportEditor.editingReport, studentReportIds, representation, collectorNarrators],
+        ? studentReportIds.has(report.id) : report.id === graphReport?.id)).map((edge) => edge.id)
+      : graphReport ? getEdgeIdsForReport(graphReport, representation, collectorNarrators) : []),
+    [graph.edges, isLocalFocus, graphReport, studentReportIds, representation, collectorNarrators],
   );
 
   const handleRepresentationChange = useCallback((next: GraphRepresentation): void => {
@@ -564,14 +577,15 @@ function App() {
         zoom: viewport.zoom,
         scrollLeft: viewport.graphScrollRef.current?.scrollLeft ?? 0,
         scrollTop: viewport.graphScrollRef.current?.scrollTop ?? 0,
-        representation,
+        viewKey,
         matnSort,
       };
     }
     resetBoxSelection();
     setSelectedStudent(null);
+    if (name) setFiltersOpen(true);
     setFocusedNarrator(name);
-  }, [isDragging, isResizing, isBoxSelecting, reportEditor, resetBoxSelection, focusedNarrator, viewport, representation, matnSort]);
+  }, [isDragging, isResizing, isBoxSelecting, reportEditor, resetBoxSelection, focusedNarrator, viewport, viewKey, matnSort]);
 
   const handleCollectorChange = useCallback((isCollector: boolean): void => {
     if (!focusedNarrator || isDragging || isResizing || isBoxSelecting) return;
@@ -599,6 +613,16 @@ function App() {
     setFocusMode(mode);
   }, []);
 
+  // Fit the new subset, including when saved edits change the matches in Matns.
+  const filterViewportKey = hasElements ? JSON.stringify([filterKey, visibleReports.length]) : '';
+  const previousFilterKey = useRef(filterViewportKey);
+  useEffect(() => {
+    if (workspaceView === 'graph' && previousFilterKey.current !== filterViewportKey) {
+      previousFilterKey.current = filterViewportKey;
+      viewport.fitGraph();
+    }
+  }, [workspaceView, filterViewportKey, viewport.fitGraph]);
+
   const focusViewportKey = useRef('');
   useEffect(() => {
     const key = JSON.stringify([focusedNarrator, focusMode, representation]);
@@ -615,7 +639,7 @@ function App() {
     } else if (fullGraphViewport.current) {
       const saved = fullGraphViewport.current;
       const container = viewport.graphScrollRef.current;
-      if (container && saved.representation === representation && saved.matnSort === matnSort) {
+      if (container && saved.viewKey === viewKey && saved.matnSort === matnSort) {
         viewport.centerOnNode({
           x: (saved.scrollLeft + container.clientWidth / 2) / saved.zoom,
           y: (saved.scrollTop + container.clientHeight / 2) / saved.zoom,
@@ -625,10 +649,12 @@ function App() {
       }
       fullGraphViewport.current = null;
     }
-  }, [focusedNarrator, focusMode, representation, matnSort, graph, isLocalFocus, viewport]);
+  }, [focusedNarrator, focusMode, representation, matnSort, graph, isLocalFocus, viewKey, viewport]);
 
   const loadBundleIntoApp = useCallback((nextBundle: HadithBundle, successMessage: string): void => {
     setBundle(nextBundle);
+    resetElements();
+    setFiltersOpen(true);
     setFocusedNarrator(null);
     setSelectedStudent(null);
     setFocusPositions({});
@@ -638,7 +664,7 @@ function App() {
     setSelectedNodeIds([]);
     resetBoxSelection();
     setMessage(successMessage);
-  }, [reportEditor, resetBoxSelection]);
+  }, [reportEditor, resetBoxSelection, resetElements]);
 
   const handleNewBundle = useCallback((): void => {
     if (!reportEditor.confirmDiscardEditorChanges()) {
@@ -651,17 +677,8 @@ function App() {
     }
 
     const nextBundle = createEmptyBundle(title);
-    setBundle(nextBundle);
-    setFocusedNarrator(null);
-    setSelectedStudent(null);
-    setFocusPositions({});
-    setHighlightPositions({});
-    fullGraphViewport.current = null;
-    reportEditor.resetEditor();
-    setSelectedNodeIds([]);
-    resetBoxSelection();
-    setMessage('Started a fresh bundle in memory. Use Export to save it as a file.');
-  }, [reportEditor, resetBoxSelection]);
+    loadBundleIntoApp(nextBundle, 'Started a fresh bundle in memory. Use Export to save it as a file.');
+  }, [loadBundleIntoApp, reportEditor]);
 
   const handleExport = useCallback((): void => {
     const filename = makeExportFilename(bundle);
@@ -870,13 +887,13 @@ function App() {
             }}
           />
         ) : null}
-        <section className="graph-card" aria-label="Transmission graph" hidden={workspaceView !== 'graph'}>
+        <section className="graph-card transmission-graph" aria-label="Transmission graph" hidden={workspaceView !== 'graph'}>
           <div className="graph-header">
           <div className="graph-toolbar">
             <div className="graph-title-block">
               <h2>Transmission graph</h2>
-              <p>
-                {focus ? `${focus.reports.length} of ${bundle.reports.length}` : bundle.reports.length} report{bundle.reports.length === 1 ? '' : 's'}
+              <p aria-live="polite" aria-atomic="true">
+                {isFiltered ? `${graphReports.length} of ${bundle.reports.length}` : bundle.reports.length} report{bundle.reports.length === 1 ? '' : 's'}
                 {' '}<span aria-hidden="true">·</span>{' '}
                 {graph.nodes.length} node{graph.nodes.length === 1 ? '' : 's'}
                 {!isLocalFocus && graph.nodes.length > 0 ? (
@@ -917,6 +934,20 @@ function App() {
                 ))}
               </div>
             ) : null}
+            {bundle.reports.length > 0 && (
+              <button
+                type="button"
+                className="graph-toolbar-button graph-filters-toggle"
+                aria-controls="graph-filters"
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((open) => !open)}
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M2 5h16M5 10h10M8 15h4" />
+                </svg>
+                Filters{isFiltered && !filtersOpen ? ` (${elementIds.length + (focus ? 1 : 0)})` : ''}
+              </button>
+            )}
             <button type="button" onClick={viewport.fitGraph} disabled={graph.nodes.length === 0}>Fit graph</button>
             <button type="button" onClick={handleAutoArrange} disabled={!canAutoArrange}>Auto-arrange</button>
             {canRestoreSavedLayout ? (
@@ -936,18 +967,26 @@ function App() {
             </div>
           </div>
           {bundle.reports.length > 0 ? (
-            <NarratorFocusControls
-              options={narratorOptions}
-              narrator={focusedNarrator}
-              mode={focusMode}
-              onNarratorChange={handleFocusNarrator}
-              onModeChange={handleFocusModeChange}
-              matchingReportCount={focus?.reports.length ?? bundle.reports.length}
-              totalReportCount={bundle.reports.length}
-              isCollector={focusedNarrator !== null && collectorNarrators.has(focusedNarrator)}
-              onCollectorChange={handleCollectorChange}
-              collectorDisabled={isDragging || isResizing || isBoxSelecting}
-            />
+            <div className="graph-filters" id="graph-filters" hidden={!filtersOpen}>
+              <NarratorFocusControls
+                options={narratorOptions}
+                hasElementFilters={hasElements}
+                narrator={focusedNarrator}
+                mode={focusMode}
+                onNarratorChange={handleFocusNarrator}
+                onModeChange={handleFocusModeChange}
+                isCollector={focusedNarrator !== null && collectorNarrators.has(focusedNarrator)}
+                onCollectorChange={handleCollectorChange}
+                collectorDisabled={isDragging || isResizing || isBoxSelecting}
+              />
+              {bundle.highlightLegend.length > 0 && (
+                <GraphElementFilter
+                  filters={elementFilters}
+                  hasFocus={Boolean(focus)}
+                  disabled={isDragging || isResizing || isBoxSelecting}
+                />
+              )}
+            </div>
           ) : null}
           {studentFocus && focus ? (
             <div className="student-focus-summary" role="status" aria-label="Student source highlight">
@@ -969,7 +1008,14 @@ function App() {
             onPointerDown={handleGraphPointerDown}
             onContextMenu={viewport.handleGraphContextMenu}
           >
-            {graph.nodes.length === 0 ? (
+            {graph.nodes.length === 0 && bundle.reports.length > 0 && hasElements ? (
+              <div className="graph-empty-state graph-no-matches">
+                <h3>No reports match these filters</h3>
+                <p>{focus ? <>No reports for <bdi>{focus.name}</bdi> match the selected matn elements.</>
+                  : 'Change the selected matn elements or the matching mode.'}</p>
+                <button type="button" onClick={elementFilters.clear}>Clear matn elements</button>
+              </div>
+            ) : graph.nodes.length === 0 ? (
               <div className="graph-empty-state">
                 <svg className="empty-graph-mark" viewBox="0 0 160 104" fill="none" aria-hidden="true">
                   <path d="M44 32v18a10 10 0 0 0 10 10h52a10 10 0 0 0 10-10V32M80 60v19" />
@@ -1002,7 +1048,7 @@ function App() {
                 selectionBox={selectionBox}
                 selectedSet={visibleSelectedSet}
                 selectedEdgeSet={selectedEdgeSet}
-                selectedReportId={reportEditor.editingReport?.id}
+                selectedReportId={graphReport?.id}
                 highlightedReportIds={studentReportIds}
                 isDragging={isDragging}
                 isResizing={isResizing}
@@ -1026,7 +1072,7 @@ function App() {
               ) : null}
             </div>
           </div>
-          {isLocalFocus && focus ? (
+          {isLocalFocus && graphReports.length > 0 ? (
             <div className="focus-details">
               <NarratorFocusReport
                 report={localSelectedReport}

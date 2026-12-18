@@ -1,88 +1,107 @@
-.narrator-focus-controls {
+.graph-filters:not([hidden]),
+.narrator-focus-controls,
+.narrator-focus-actions,
+.narrator-focus-modes,
+.graph-element-filter {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.8rem 1.25rem;
-  padding: 1rem 1.5rem;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 0.5rem;
   min-width: 0;
 }
 
-.narrator-focus-picker {
-  display: flex;
-  flex: 1 1 360px;
+.graph-filters {
+  position: relative;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--controls-bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.narrator-focus-controls {
+  flex: 1 1 21rem;
+  flex-wrap: wrap;
+}
+
+.narrator-focus-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 0.5rem;
+  flex: 1 1 19rem;
+  max-width: 34rem;
   min-width: 0;
 }
 
 .narrator-focus-picker label {
-  display: grid;
-  gap: 0.3rem;
-  flex: 1 1 150px;
-  min-width: 0;
+  position: relative;
 }
 
-.narrator-focus-picker label > span {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
+.narrator-focus-picker svg {
+  position: absolute;
+  width: 1rem;
+  top: 50%;
+  left: 0.6rem;
+  transform: translateY(-50%);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  pointer-events: none;
 }
 
 .narrator-focus-picker input,
-.narrator-focus-picker select {
-  width: 100%;
+.transmission-graph select {
   min-width: 0;
-  margin: 0;
-  padding: 0.45rem 0.65rem;
+  min-height: 2.1rem;
+  padding: 0.4rem 0.6rem;
   border: 1px solid var(--button-border);
   border-radius: 6px;
   background: var(--field-bg);
   color: var(--text);
-  font: inherit;
-  line-height: 1.4;
+  font: 500 0.8125rem/1.4 var(--sans);
+  text-overflow: ellipsis;
+}
+
+.transmission-graph select {
+  appearance: none;
+  padding-right: 1.85rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23818d7f' stroke-width='1.6'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.45rem center;
+}
+
+.graph-matn-sort select {
+  field-sizing: content;
+}
+
+.narrator-focus-picker input {
+  padding-left: 2rem;
+  width: 100%;
 }
 
 .narrator-focus-actions,
 .narrator-focus-modes {
-  display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .narrator-focus-actions button {
   white-space: nowrap;
 }
 
-.narrator-focus-modes button[aria-pressed='true'] {
+.narrator-focus-modes button[aria-pressed='true'],
+.graph-element-trigger[aria-expanded='true'],
+.graph-element-trigger:has(span),
+.graph-filters-toggle[aria-expanded='true'] {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: var(--accent-border);
 }
 
-.narrator-focus-summary {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
 .narrator-collector-setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.9rem;
-  flex-basis: 100%;
-}
-
-.narrator-collector-setting label {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  margin: 0;
-  font-size: 0.8rem;
-  font-weight: 600;
+  gap: 0.4rem;
+  margin: 0 0.4rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
 }
 
 .narrator-collector-setting input {
@@ -92,14 +111,68 @@
   accent-color: var(--accent);
 }
 
-.narrator-collector-setting p {
-  flex: 1 1 340px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.5;
+.graph-element-filter {
+  margin-left: auto;
+  flex-wrap: wrap;
 }
 
+.graph-element-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.graph-element-trigger svg {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  width: 1rem;
+}
+
+.graph-element-trigger[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.graph-element-trigger span {
+  background: var(--accent);
+  color: var(--panel);
+  border-radius: 1rem;
+  padding: 0 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-element-panel {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 0.25rem);
+  right: 1rem;
+  width: min(30rem, 100% - 2rem);
+  max-height: min(42dvh, 24rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--button-border);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 15%);
+  background: var(--panel);
+  font-size: 0.875rem;
+}
+
+.graph-element-panel .matn-element-filters {
+  margin: 0;
+}
+
+.graph-element-panel .matn-element-filters p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.graph-element-panel .matn-order-control {
+  flex-wrap: wrap;
+}
+
+.graph-element-panel .matn-view-legend {
+  gap: 0.5rem;
+}
 
 .narrator-focus-section-heading h3 {
   font-size: 0.9rem;
@@ -160,7 +233,6 @@
 
 
 @media (max-width: 720px) {
-  .narrator-focus-controls,
   .narrator-focus-report {
     padding-left: 1rem;
     padding-right: 1rem;

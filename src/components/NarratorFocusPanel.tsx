@@ -7,12 +7,11 @@ import '../narratorFocus.css';
 
 interface NarratorFocusControlsProps {
   options: NarratorOption[];
+  hasElementFilters: boolean;
   narrator: string | null;
   mode: NarratorFocusMode;
   onNarratorChange: (name: string | null) => void;
   onModeChange: (mode: NarratorFocusMode) => void;
-  matchingReportCount: number;
-  totalReportCount: number;
   isCollector: boolean;
   onCollectorChange: (isCollector: boolean) => void;
   collectorDisabled: boolean;
@@ -24,12 +23,11 @@ function searchableName(value: string): string {
 
 export function NarratorFocusControls({
   options,
+  hasElementFilters,
   narrator,
   mode,
   onNarratorChange,
   onModeChange,
-  matchingReportCount,
-  totalReportCount,
   isCollector,
   onCollectorChange,
   collectorDisabled,
@@ -45,80 +43,59 @@ export function NarratorFocusControls({
       ));
   }, [options, narrator, query]);
 
+  const collectorHelp = 'In Merged, show this narrator separately for each report. This applies to the whole bundle. Trie is unchanged.';
   return (
     <section className="narrator-focus-controls" aria-label="Narrator focus">
       <div className="narrator-focus-picker">
         <label>
-          <span>Find a narrator</span>
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.75" /><path d="m13 13 4.5 4.5" />
+          </svg>
           <input
             type="search"
             aria-label="Search narrators"
-            placeholder="Search names…"
+            placeholder="Search narrators…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <label>
-          <span>Focus narrator</span>
-          <select
-            aria-label="Focus narrator"
-            value={narrator ?? ''}
-            onChange={(event) => onNarratorChange(event.target.value || null)}
-          >
-            <option value="">Choose a narrator…</option>
-            {visibleOptions}
-          </select>
-        </label>
+        <select
+          aria-label="Focus narrator"
+          value={narrator ?? ''}
+          onChange={(event) => onNarratorChange(event.target.value || null)}
+        >
+          <option value="">Focus narrator…</option>
+          {visibleOptions}
+        </select>
       </div>
-      <div className="narrator-focus-actions">
-        <div className="narrator-focus-modes" role="group" aria-label="Narrator focus mode">
-          <button
-            type="button"
-            disabled={!narrator}
-            aria-pressed={Boolean(narrator) && mode === 'local'}
-            onClick={() => onModeChange('local')}
-          >
-            Sources &amp; students
-          </button>
-          <button
-            type="button"
-            disabled={!narrator}
-            aria-pressed={Boolean(narrator) && mode === 'reports'}
-            onClick={() => onModeChange('reports')}
-          >
-            Complete reports
-          </button>
-        </div>
-        <button type="button" disabled={!narrator} onClick={() => {
-          setQuery('');
-          onNarratorChange(null);
-        }}>
-          All reports
-        </button>
-      </div>
-      {narrator ? (
-        <div className="narrator-collector-setting">
-          <label>
+      {narrator && (
+        <div className="narrator-focus-actions">
+          <div className="narrator-focus-modes" role="group" aria-label="Narrator focus mode">
+            <button type="button" aria-pressed={mode === 'local'} onClick={() => onModeChange('local')}>
+              Sources &amp; students
+            </button>
+            <button type="button" aria-pressed={mode === 'reports'} onClick={() => onModeChange('reports')}>
+              Complete reports
+            </button>
+          </div>
+          <label className="narrator-collector-setting" title={collectorHelp}>
             <input
               type="checkbox"
               checked={isCollector}
               onChange={(event) => onCollectorChange(event.target.checked)}
               disabled={collectorDisabled}
-              aria-describedby="narrator-collector-help"
+              aria-description={collectorHelp}
             />
             Collector
           </label>
-          <p id="narrator-collector-help">
-            In Merged, collectors have a separate node for each report. Turn off to merge this narrator across reports.
-            {' '}This setting applies to the whole bundle; Trie keeps its prefix-based layout.
-          </p>
+          <button type="button" onClick={() => {
+            setQuery('');
+            onNarratorChange(null);
+          }}>
+            {hasElementFilters ? 'Clear focus' : 'All reports'}
+          </button>
         </div>
-      ) : null}
-      <p className="narrator-focus-summary" aria-live="polite">
-        {narrator
-          ? <><bdi>{narrator}</bdi> appears in {matchingReportCount} of {totalReportCount} reports. Report numbers keep their original bundle numbering.</>
-          : 'Choose a narrator, or double-click one in the graph, to explore their reports across all authorities.'}
-      </p>
+      )}
     </section>
   );
 }

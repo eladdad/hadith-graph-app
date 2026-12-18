@@ -682,6 +682,31 @@ textarea:focus {
   background: var(--panel);
 }
 
+.transmission-graph .graph-toolbar {
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+}
+
+.transmission-graph .graph-toolbar-actions {
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.transmission-graph .graph-toolbar button,
+.graph-filters button {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.8125rem;
+}
+
+.transmission-graph .graph-title-block p {
+  margin-top: 0;
+  font-size: 0.75rem;
+}
+
+.transmission-graph .graph-title-block p span {
+  margin: 0;
+}
+
 .graph-toolbar-button {
   display: inline-flex;
   align-items: center;
@@ -1389,6 +1414,29 @@ textarea {
   user-select: none;
 }
 
+.graph-no-matches {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  gap: 0.65rem;
+}
+
+.graph-no-matches + .graph-content {
+  display: none;
+}
+
+.graph-empty-state.graph-no-matches h3,
+.graph-no-matches p {
+  margin: 0;
+}
+
+.graph-no-matches h3 {
+  color: var(--text);
+}
+
+.graph-no-matches button {
+  pointer-events: auto;
+}
+
 .empty-graph-mark {
   width: 144px;
   height: 94px;
@@ -1576,9 +1624,15 @@ textarea:focus-visible,
     padding-right: 1rem;
   }
 
-  .graph-toolbar-button {
-    font-size: 0.65rem;
-    padding: 0.45rem 0.55rem;
+  .transmission-graph .graph-toolbar button,
+  .graph-filters button {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .transmission-graph .graph-toolbar,
+  .graph-filters:not([hidden]) {
+    padding: 0.5rem 0.75rem;
   }
 
   .graph-hint {
