@@ -19,11 +19,12 @@ import { GraphCanvas } from './components/GraphCanvas';
 import { GraphElementFilter } from './components/MatnElementFilters';
 import { MatnView } from './components/MatnView';
 import { NarratorFocusControls, NarratorFocusReport } from './components/NarratorFocusPanel';
+import { NarratorPanel } from './components/NarratorPanel';
 import { ReportEditorPanel } from './components/ReportEditorPanel';
 import { ReportNoteCard } from './components/ReportNoteCard';
 import { ReportNoteDialog } from './components/ReportNoteDialog';
 import { SidebarControls } from './components/SidebarControls';
-import { buildRenderableGraph, clampFontSize } from './graph';
+import { buildRenderableGraph, clampFontSize, getNarratorNodeIdForReport } from './graph';
 import { useBoxSelection } from './hooks/useBoxSelection';
 import { useGraphViewport } from './hooks/useGraphViewport';
 import { useGraphWindow } from './hooks/useGraphWindow';
@@ -49,13 +50,16 @@ interface SavedLayoutRestore {
   reports: HadithBundle['reports'];
 }
 
-function idSetsEqual(left: string[], right: string[]): boolean {
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  const rightSet = new Set(right);
-  return left.every((value) => rightSet.has(value));
+// A shared narrator can become several nodes when collector mode or the
+// representation changes. Keep one visible occurrence selected in the new graph.
+function narratorSelection(
+  name: string,
+  reports: HadithBundle['reports'],
+  representation: GraphRepresentation,
+  collectors: ReadonlySet<string>,
+): string[] {
+  const report = reports.find((item) => item.isnad.includes(name));
+  return report ? [getNarratorNodeIdForReport(report, report.isnad.indexOf(name), representation, collectors)] : [];
 }
 
 function downloadJson(filename: string, contents: string): void {
@@ -191,10 +195,10 @@ function App() {
   useEffect(() => {
     const validNodeIds = new Set(bundle.reports.flatMap((report) => getNodeIdsForReport(report, representation, collectorNarrators)));
     setSelectedNodeIds((previous) => {
-      const filtered = previous.filter((id) => validNodeIds.has(id));
+      const filtered = previous.filter((id) => validNodeIds.has(id) || (isLocalFocus && id.startsWith('focus:')));
       return filtered.length === previous.length ? previous : filtered;
     });
-  }, [bundle.reports, representation, collectorNarrators]);
+  }, [bundle.reports, representation, collectorNarrators, isLocalFocus]);
 
   useEffect(() => {
     if (focusedNarrator && !narratorOptions.some((option) => option.name === focusedNarrator)) {
@@ -357,6 +361,10 @@ function App() {
     setMessage,
   });
 
+  const selectedNarrator = selectedNodeIds.length === 1 && !reportEditor.editingReport
+    ? graph.nodes.find((node) => node.type === 'narrator' && node.id === selectedNodeIds[0])?.label
+    : undefined;
+  const sidebarNarrator = workspaceView === 'graph' ? studentFocus?.student ?? selectedNarrator : undefined;
   const graphReport = reportEditor.editingReport && graphReports.includes(reportEditor.editingReport)
     ? reportEditor.editingReport : null;
   const selectedEdgeSet = useMemo(
@@ -370,12 +378,14 @@ function App() {
   const handleRepresentationChange = useCallback((next: GraphRepresentation): void => {
     if (next === representation || isLocalFocus || isDragging || isResizing || isBoxSelecting) return;
     setRepresentation(next);
-    setSelectedNodeIds(reportEditor.editingReport ? getNodeIdsForReport(reportEditor.editingReport, next, collectorNarrators) : []);
+    setSelectedNodeIds(reportEditor.editingReport
+      ? getNodeIdsForReport(reportEditor.editingReport, next, collectorNarrators)
+      : selectedNarrator ? narratorSelection(selectedNarrator, graphReports, next, collectorNarrators) : []);
     resetBoxSelection();
     setSelectedStudent(null);
     fitLayoutAfterUpdate.current = true;
     setMessage(next === 'trie' ? 'Showing chains as a prefix tree.' : 'Showing shared narrators in the merged graph.');
-  }, [representation, isLocalFocus, isDragging, isResizing, isBoxSelecting, reportEditor.editingReport, resetBoxSelection, collectorNarrators]);
+  }, [representation, isLocalFocus, isDragging, isResizing, isBoxSelecting, reportEditor.editingReport, resetBoxSelection, collectorNarrators, selectedNarrator, graphReports]);
 
   const handleMatnSortChange = useCallback((next: MatnSortMode): void => {
     if (next === matnSort || isLocalFocus || isDragging || isResizing || isBoxSelecting) return;
@@ -388,9 +398,7 @@ function App() {
   }, [matnSort, isLocalFocus, isDragging, isResizing, isBoxSelecting, resetBoxSelection]);
 
   const visibleSelectedSet = useMemo(() => {
-    if (!isLocalFocus) {
-      return selectedSet;
-    }
+    if (!isLocalFocus || (!studentFocus && !reportEditor.editingReport)) return selectedSet;
     const selected = new Set(graph.edges.filter((edge) => selectedEdgeSet.has(edge.id))
       .flatMap((edge) => [edge.source, edge.target]));
     if (studentFocus || focus?.reportReferences.some((report) => report.id === reportEditor.editingReport?.id)) {
@@ -504,18 +512,23 @@ function App() {
       return;
     }
     const next = selectedStudent === name ? null : name;
+    if (!reportEditor.editingReport) setSelectedNodeIds([]);
     setSelectedStudent(next);
     setMessage(next ? `Highlighted sources reported by ${name}. Choose a report-count badge to inspect individual reports.` : 'Student source highlight cleared.');
-  }, [focus, isLocalFocus, isDragging, isResizing, isBoxSelecting, selectedStudent]);
+  }, [focus, isLocalFocus, isDragging, isResizing, isBoxSelecting, selectedStudent, reportEditor.editingReport]);
 
   const handleNodePointerDown = useCallback((event: ReactPointerEvent<SVGGElement>, nodeId: string): void => {
     if (isBoxSelecting || isResizing) {
       return;
     }
     if (isLocalFocus && event.button === 0) {
-      const student = graph.nodes.find((node) => node.id === nodeId && node.id.startsWith('focus:student:'));
-      if (student) {
-        handleSelectStudent(student.label);
+      const node = graph.nodes.find((item) => item.id === nodeId);
+      if (node && nodeId.startsWith('focus:student:')) {
+        handleSelectStudent(node.label);
+      } else if (node && reportEditor.clearActiveReportSelection()) {
+        setMessage('');
+        setSelectedStudent(null);
+        setSelectedNodeIds([nodeId]);
       }
       event.preventDefault();
       event.stopPropagation();
@@ -529,30 +542,24 @@ function App() {
       return;
     }
 
-    if (!additiveSelect && event.button === 0 && reportEditor.editingReport) {
-      const nextSelection = selectedSet.has(nodeId) ? selectedNodeIds : [nodeId];
-      const reportNodeIds = getNodeIdsForReport(reportEditor.editingReport, representation, collectorNarrators);
-      if (!idSetsEqual(nextSelection, reportNodeIds) && !reportEditor.clearActiveReportSelection()) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
+    const inSelection = selectedSet.has(nodeId);
+    if (!additiveSelect && event.button === 0 && !inSelection && !reportEditor.clearActiveReportSelection()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
     }
 
-    onNodePointerDownRaw(event, nodeId);
-  }, [
-    isBoxSelecting,
-    isResizing,
-    isLocalFocus,
-    graph.nodes,
-    handleSelectStudent,
-    onNodePointerDownRaw,
-    reportEditor,
-    selectedNodeIds,
-    selectedSet,
-    representation,
-    collectorNarrators,
-  ]);
+    // Pressing a selected chain must still drag the group. Only a click
+    // without movement switches from the report or group to this narrator.
+    onNodePointerDownRaw(event, nodeId, () => {
+      if (inSelection && selectedNodeIds.length > 1) {
+        if (!reportEditor.clearActiveReportSelection()) return;
+        setSelectedNodeIds([nodeId]);
+      }
+      setMessage('');
+    });
+  }, [isBoxSelecting, isResizing, isLocalFocus, graph.nodes, handleSelectStudent,
+    onNodePointerDownRaw, reportEditor, selectedNodeIds, selectedSet]);
 
   const handleSelectReport = useCallback((reportId: string): void => {
     if (isBoxSelecting || isDragging || isResizing) {
@@ -566,11 +573,11 @@ function App() {
     if (isDragging || isResizing || isBoxSelecting) {
       return;
     }
-    if (name && reportEditor.editingReport && !reportEditor.editingReport.isnad.includes(name)) {
-      if (!reportEditor.clearActiveReportSelection()) {
-        return;
-      }
-      setSelectedNodeIds([]);
+    if (!reportEditor.editingReport || (name && !reportEditor.editingReport.isnad.includes(name))) {
+      if (!reportEditor.clearActiveReportSelection()) return;
+      setMessage('');
+      setSelectedNodeIds(!name ? [] : focusMode === 'local' ? [`focus:center:${name}`]
+        : narratorSelection(name, visibleReports, representation, collectorNarrators));
     }
     if (name && !focusedNarrator) {
       fullGraphViewport.current = {
@@ -585,11 +592,12 @@ function App() {
     setSelectedStudent(null);
     if (name) setFiltersOpen(true);
     setFocusedNarrator(name);
-  }, [isDragging, isResizing, isBoxSelecting, reportEditor, resetBoxSelection, focusedNarrator, viewport, viewKey, matnSort]);
+  }, [isDragging, isResizing, isBoxSelecting, reportEditor, resetBoxSelection, focusedNarrator, viewport, viewKey, matnSort,
+    focusMode, visibleReports, representation, collectorNarrators]);
 
-  const handleCollectorChange = useCallback((isCollector: boolean): void => {
-    if (!focusedNarrator || isDragging || isResizing || isBoxSelecting) return;
-    const result = setNarratorCollectorInBundle(bundle, focusedNarrator, isCollector);
+  const handleCollectorChange = useCallback((name: string, isCollector: boolean): void => {
+    if (isDragging || isResizing || isBoxSelecting) return;
+    const result = setNarratorCollectorInBundle(bundle, name, isCollector);
     if (!result.bundle) {
       setMessage(result.error ?? 'Could not change this narrator’s collector setting.');
       return;
@@ -600,18 +608,25 @@ function App() {
     setHighlightPositions({});
     setSavedLayoutRestore(null);
     resetBoxSelection();
-    setSelectedNodeIds(reportEditor.editingReport
-      ? getNodeIdsForReport(reportEditor.editingReport, representation, nextCollectors) : []);
+    if (reportEditor.editingReport) {
+      setSelectedNodeIds(getNodeIdsForReport(reportEditor.editingReport, representation, nextCollectors));
+    } else if (!isLocalFocus && representation === 'merged' && selectedNarrator === name) {
+      setSelectedNodeIds(narratorSelection(name, graphReports, representation, nextCollectors));
+    }
     fitLayoutAfterUpdate.current = true;
     setMessage(isCollector
-      ? `${focusedNarrator} is now a collector, with a separate node per report in Merged. Export JSON to save this setting.`
-      : `${focusedNarrator} now shares one node across reports in Merged. Export JSON to save this setting.`);
-  }, [bundle, focusedNarrator, isDragging, isResizing, isBoxSelecting, reportEditor.editingReport, representation, resetBoxSelection]);
+      ? `${name} is now a collector, with a separate node per report in Merged. Export JSON to save this setting.`
+      : `${name} now shares one node across reports in Merged. Export JSON to save this setting.`);
+  }, [bundle, selectedNarrator, graphReports, isLocalFocus, isDragging, isResizing, isBoxSelecting, reportEditor.editingReport, representation, resetBoxSelection]);
 
   const handleFocusModeChange = useCallback((mode: NarratorFocusMode): void => {
     setSelectedStudent(null);
+    if (selectedNarrator && mode !== focusMode) {
+      setSelectedNodeIds(mode === 'reports' ? narratorSelection(selectedNarrator, graphReports, representation, collectorNarrators)
+        : selectedNarrator === focusedNarrator ? [`focus:center:${selectedNarrator}`] : []);
+    }
     setFocusMode(mode);
-  }, []);
+  }, [selectedNarrator, focusedNarrator, focusMode, graphReports, representation, collectorNarrators]);
 
   // Fit the new subset, including when saved edits change the matches in Matns.
   const filterViewportKey = hasElements ? JSON.stringify([filterKey, visibleReports.length]) : '';
@@ -864,11 +879,32 @@ function App() {
               onImport={handleImport}
               onRemoveHighlightLegend={handleRemoveHighlightLegend}
             />
-            <ReportEditorPanel
-              controller={reportEditor}
-              highlightLegend={bundle.highlightLegend}
-              message={message}
-            />
+            {sidebarNarrator && (
+              <NarratorPanel
+                key={sidebarNarrator}
+                name={sidebarNarrator}
+                locations={bundle.narratorLocations && Object.hasOwn(bundle.narratorLocations, sidebarNarrator)
+                  ? bundle.narratorLocations[sidebarNarrator] : undefined}
+                reports={graphReports}
+                reportNumbers={reportNumbers}
+                isCollector={collectorNarrators.has(sidebarNarrator)}
+                disabled={isDragging || isResizing || isBoxSelecting}
+                onCollectorChange={(checked) => handleCollectorChange(sidebarNarrator, checked)}
+                onSelectReport={handleSelectReport}
+                onClose={() => {
+                  setSelectedStudent(null);
+                  if (!reportEditor.editingReport) setSelectedNodeIds([]);
+                }}
+                message={reportEditor.editingReport ? undefined : message}
+              />
+            )}
+            {(!sidebarNarrator || reportEditor.editingReport) && (
+              <ReportEditorPanel
+                controller={reportEditor}
+                highlightLegend={bundle.highlightLegend}
+                message={message}
+              />
+            )}
           </aside>
         ) : null}
 
@@ -976,7 +1012,8 @@ function App() {
                 onNarratorChange={handleFocusNarrator}
                 onModeChange={handleFocusModeChange}
                 isCollector={focusedNarrator !== null && collectorNarrators.has(focusedNarrator)}
-                onCollectorChange={handleCollectorChange}
+                onCollectorChange={(checked) => focusedNarrator && handleCollectorChange(focusedNarrator, checked)}
+                hasSidebarNarrator={Boolean(isLeftSidebarOpen && sidebarNarrator)}
                 collectorDisabled={isDragging || isResizing || isBoxSelecting}
               />
               {bundle.highlightLegend.length > 0 && (

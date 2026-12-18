@@ -41,7 +41,9 @@ The graph's **Matn order** menu offers **Default** and **By elements/highlights*
 - Add to the selection with `Ctrl`/`Cmd`/`Shift` + box drag on empty canvas.
 - Drag any selected node to move the full selection together.
 - Use Auto-arrange to replace saved positions in the current graph view with the automatic layout. Restore saved layout brings the previous arrangement back.
-- Select a name in **Focus narrator**, or double-click a narrator node, to change its **Collector** checkbox. This applies to that narrator across the whole bundle. Turn it off to merge the narrator’s occurrences, including final positions, in Merged. Export JSON to save the setting. Trie retains its prefix-based structure.
+- Click a narrator to see their recorded locations, sources, students, and report numbers in the sidebar. These connections and numbers reflect the current graph filters. Select a report number to edit it, or close the narrator details to return to the report form.
+- Toggle **Collector** in the sidebar to give that narrator a separate node per report in Merged. Turn it off to merge their occurrences, including final positions. This setting applies to the entire bundle and leaves Trie unchanged. Use **Export JSON** to save it.
+- Double-click a narrator node or use **Focus narrator** to explore their reports. The collector checkbox in the filter row always applies to the focused narrator.
 - Use Merged / Trie to change the graph representation. The choice does not change reports, numbering, notes, or highlights; Sources & students keeps its local layout.
 - Scroll over the canvas to zoom in or out around the pointer.
 - Pan by holding the right mouse button. Middle mouse button panning is also supported.

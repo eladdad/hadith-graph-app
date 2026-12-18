@@ -199,7 +199,7 @@ export function ReportEditorPanel({
         </div>
       </form>
 
-      <div className="status" role="status">{message}</div>
+      {message && <div className="status" role="status">{message}</div>}
     </section>
   );
 }

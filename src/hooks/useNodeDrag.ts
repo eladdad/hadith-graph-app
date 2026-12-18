@@ -29,6 +29,7 @@ interface DragState {
   currentNodes: Record<string, DragNodeState>;
   dragArmed: boolean;
   moved: boolean;
+  onClick?: () => void;
 }
 
 interface AnchorCounts {
@@ -49,7 +50,7 @@ interface UseNodeDragParams {
 
 interface UseNodeDragResult {
   isDragging: boolean;
-  handleNodePointerDown: (event: ReactPointerEvent<SVGGElement>, nodeId: string) => void;
+  handleNodePointerDown: (event: ReactPointerEvent<SVGGElement>, nodeId: string, onClick?: () => void) => void;
 }
 
 function roundPosition(value: number): number {
@@ -322,7 +323,7 @@ export function useNodeDrag({
       });
     };
 
-    const finishDragging = (): void => {
+    const finishDragging = (event: PointerEvent): void => {
       const dragState = dragStateRef.current;
       dragStateRef.current = null;
       setIsDragging(false);
@@ -334,6 +335,10 @@ export function useNodeDrag({
           dragArmed: dragState.dragArmed,
           nodeIds: dragState.nodeIds,
         });
+      }
+
+      if (dragState && !dragState.dragArmed && event.type === 'pointerup') {
+        dragState.onClick?.();
       }
 
       if (dragState?.moved) {
@@ -394,6 +399,7 @@ export function useNodeDrag({
   const handleNodePointerDown = (
     event: ReactPointerEvent<SVGGElement>,
     nodeId: string,
+    onClick?: () => void,
   ): void => {
     if (event.button !== 0) {
       return;
@@ -497,6 +503,7 @@ export function useNodeDrag({
       currentNodes: { ...initialNodes },
       dragArmed: false,
       moved: false,
+      onClick: additiveSelect ? undefined : onClick,
     };
 
     setIsDragging(true);

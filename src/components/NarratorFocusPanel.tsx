@@ -12,6 +12,7 @@ interface NarratorFocusControlsProps {
   mode: NarratorFocusMode;
   onNarratorChange: (name: string | null) => void;
   onModeChange: (mode: NarratorFocusMode) => void;
+  hasSidebarNarrator: boolean;
   isCollector: boolean;
   onCollectorChange: (isCollector: boolean) => void;
   collectorDisabled: boolean;
@@ -28,6 +29,7 @@ export function NarratorFocusControls({
   mode,
   onNarratorChange,
   onModeChange,
+  hasSidebarNarrator,
   isCollector,
   onCollectorChange,
   collectorDisabled,
@@ -81,6 +83,7 @@ export function NarratorFocusControls({
           <label className="narrator-collector-setting" title={collectorHelp}>
             <input
               type="checkbox"
+              aria-label={hasSidebarNarrator ? `Collector for ${narrator}` : undefined}
               checked={isCollector}
               onChange={(event) => onCollectorChange(event.target.checked)}
               disabled={collectorDisabled}
