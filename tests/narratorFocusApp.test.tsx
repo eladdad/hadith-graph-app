@@ -36,6 +36,11 @@ function nodeTransforms(container: HTMLElement): Record<string, string | null> {
     .map((node) => [node.getAttribute('data-node-id')!, node.getAttribute('transform')]));
 }
 
+function matnIds(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll('.graph-svg [data-node-type="matn"]'),
+    (node) => node.getAttribute('data-node-id')!).sort();
+}
+
 function reportBadge(number: number): HTMLElement {
   const narrator = (screen.getByRole('combobox', { name: 'Focus narrator' }) as HTMLSelectElement).value;
   const route = reports[number - 1].isnad;
@@ -84,6 +89,103 @@ function expectSelectedReport(number: number): void {
 }
 
 describe('narrator focus views', () => {
+  it('shows the union of included narrators once per report and applies exclusions in both graph representations', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderReports();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Source A');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Source B');
+    expect(matnIds(container)).toEqual(['m:first', 'm:third']);
+    expect(getGraphNode(container, 'n:Source A')).toHaveClass('focused-narrator');
+    expect(getGraphNode(container, 'n:Source B')).toHaveClass('focused-narrator');
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Shared narrator');
+    expect(matnIds(container)).toEqual(['m:first', 'm:third']);
+    expect(container.querySelector('.graph-title-block')).toHaveTextContent('2 of 3 reports');
+    await user.click(screen.getByRole('button', { name: 'Remove included narrator Shared narrator' }));
+    expect(getGraphNode(container, 'n:Shared narrator')).not.toHaveClass('focused-narrator');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Collector A');
+    expect(matnIds(container)).toEqual(['m:third']);
+    await user.click(screen.getByRole('button', { name: 'Trie', exact: true }));
+    expect(matnIds(container)).toEqual(['m:third']);
+    await selectNumber(user, 3, getGraphNode(container, 'm:third').querySelector('.matn-report-label')!);
+    expectSelectedReport(3);
+  });
+
+  it('supports exclusions alone, individual removal and clearing even when there are no matches', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderReports();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Outside authority');
+    expect(matnIds(container)).toEqual(['m:first', 'm:third']);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Shared narrator');
+    expect(container.querySelectorAll('.graph-svg [data-node-id]')).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: /No reports match/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove excluded narrator Outside authority' }));
+    expect(matnIds(container)).toEqual(['m:outside']);
+    await user.click(screen.getByRole('button', { name: 'All reports', exact: true }));
+    expect(matnIds(container)).toEqual(['m:first', 'm:outside', 'm:third']);
+  });
+
+  it('removes entire excluded chains from local sources and students without renumbering badges', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderReports();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Shared narrator');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Collector A');
+    expect(container.querySelector('[data-node-id="focus:source:Source A"]')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-node-id="focus:student:Student A"]')).not.toBeInTheDocument();
+    await selectNumber(user, 3, edgeNumberScope(container, 'Source B', 'Shared narrator'));
+    expectSelectedReport(3);
+    await user.click(screen.getByRole('button', { name: 'Complete reports', exact: true }));
+    expect(matnIds(container)).toEqual(['m:third']);
+  });
+
+  it('guards unsaved edits only when the proposed filters hide the selected report', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { container } = await renderReports();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Shared narrator');
+    await selectNumber(user, 3);
+    await user.type(screen.getByPlaceholderText('The report statement'), ' Draft.');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Outside authority');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Student A');
+    expect(confirm).not.toHaveBeenCalled();
+
+    const search = screen.getByRole('searchbox', { name: 'Search narrators' });
+    await user.type(search, 'student b');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Student B');
+    expect(confirm).toHaveBeenCalledWith('Discard unsaved report changes?');
+    expect(search).toHaveValue('student b');
+    expect(matnIds(container)).toEqual(['m:outside', 'm:third']);
+    expect(screen.getByPlaceholderText('The report statement')).toHaveValue('Third wording. Draft.');
+    confirm.mockReturnValue(true);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Student B');
+    expect(matnIds(container)).toEqual(['m:outside']);
+    expect(screen.queryByRole('heading', { name: 'Edit Report #3' })).not.toBeInTheDocument();
+  });
+
+  it('drops only vanished names after an edit and keeps hidden reports from highlighting shared nodes', async () => {
+    const user = userEvent.setup();
+    const { container, bundle } = await renderReports();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Source A');
+    await user.click(screen.getByRole('button', { name: 'Complete reports' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Source B');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Outside authority');
+    await selectNumber(user, 1, getGraphNode(container, 'm:first').querySelector('.matn-report-label')!);
+    fireEvent.change(screen.getByPlaceholderText('Narrator 2'), { target: { value: 'Renamed source' } });
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    expect(screen.getByRole('combobox', { name: 'Focus narrator' })).toHaveValue('Source B');
+    expect(matnIds(container)).toEqual(['m:third']);
+    expect(getGraphNode(container, 'n:Shared narrator')).not.toHaveClass('selected');
+    await user.click(screen.getByRole('button', { name: 'Remove included narrator Source B' }));
+    expect(matnIds(container)).toEqual(['m:first', 'm:third']);
+    expect(getGraphNode(container, 'm:first')).toHaveClass('selected');
+
+    await importJson(container, bundleToJson(bundle));
+    await waitFor(() => expect(matnIds(container)).toEqual(['m:first', 'm:outside', 'm:third']));
+    expect(screen.queryByRole('button', { name: 'All reports' })).not.toBeInTheDocument();
+  });
+
   it('keeps a standalone attribution selectable when its focus has no edges', async () => {
     const user = userEvent.setup();
     const standalone = { ...makeReport('standalone', ['Sole authority'], 'Standalone wording.'), note: 'No continuous chain supplied.' };

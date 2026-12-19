@@ -15,7 +15,7 @@ interface GraphOverviewProps {
   matns: { node: GraphNode; markers: { color: string; isGeneric?: boolean }[] }[];
   selectedSet: ReadonlySet<string>;
   selectedEdgeSet: ReadonlySet<string>;
-  focusedNarrator?: string | null;
+  focusedNarrators?: ReadonlySet<string>;
 }
 
 function linkPaths(links: Link[], selection: ReadonlySet<string>) {
@@ -30,7 +30,7 @@ function linkPaths(links: Link[], selection: ReadonlySet<string>) {
 // Only the buffered window gets a bitmap. The SVG above it still handles
 // node selection, double-click focus, dragging and box selection.
 export function GraphOverview({
-  bounds, zoom, edges, attachments, narrators, matns, selectedSet, selectedEdgeSet, focusedNarrator,
+  bounds, zoom, edges, attachments, narrators, matns, selectedSet, selectedEdgeSet, focusedNarrators,
 }: GraphOverviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const connections = useMemo(() => linkPaths(edges, selectedEdgeSet), [edges, selectedEdgeSet]);
@@ -69,7 +69,7 @@ export function GraphOverview({
 
       context.setTransform(ratio, 0, 0, ratio, left, top);
       for (const node of narrators) {
-        const isSelected = selectedSet.has(node.id) || node.label === focusedNarrator;
+        const isSelected = selectedSet.has(node.id) || focusedNarrators?.has(node.label);
         const fill = node.isAuthority || node.attributedReports?.length ? authority : narrator;
         context.fillStyle = isSelected ? selected : fill;
         const w = Math.max(1, node.width * zoom);
@@ -99,7 +99,7 @@ export function GraphOverview({
     const theme = new MutationObserver(paint);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => theme.disconnect();
-  }, [bounds, connections, focusedNarrator, height, matns, narrators, ratio, selectedSet, stems, width, zoom]);
+  }, [bounds, connections, focusedNarrators, height, matns, narrators, ratio, selectedSet, stems, width, zoom]);
 
   return (
     <div className="graph-overview" aria-hidden="true">

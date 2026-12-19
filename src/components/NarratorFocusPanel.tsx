@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { buildMatnTextSegments, colorWithAlpha } from '../matnHighlights';
-import type { NarratorFocusMode, NarratorOption } from '../narratorFocus';
+import { EMPTY_NARRATOR_FILTER, type NarratorFilter, type NarratorFocusMode, type NarratorOption } from '../narratorFocus';
 import type { HadithReport, HighlightLegendItem } from '../types';
 import { ReportNoteCard } from './ReportNoteCard';
 import '../narratorFocus.css';
@@ -8,9 +8,9 @@ import '../narratorFocus.css';
 interface NarratorFocusControlsProps {
   options: NarratorOption[];
   hasElementFilters: boolean;
-  narrator: string | null;
+  filter: NarratorFilter;
   mode: NarratorFocusMode;
-  onNarratorChange: (name: string | null) => void;
+  onFilterChange: (filter: NarratorFilter) => boolean;
   onModeChange: (mode: NarratorFocusMode) => void;
 }
 
@@ -18,24 +18,73 @@ function searchableName(value: string): string {
   return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').toLocaleLowerCase();
 }
 
+function renderOption({ name, reportCount }: NarratorOption) {
+  return <option key={name} value={name}>{name} ({reportCount})</option>;
+}
+
 export function NarratorFocusControls({
   options,
   hasElementFilters,
-  narrator,
+  filter,
   mode,
-  onNarratorChange,
+  onFilterChange,
   onModeChange,
 }: NarratorFocusControlsProps) {
   const [query, setQuery] = useState('');
-  const visibleOptions = useMemo(() => {
+  const { included, excluded } = filter;
+  const hasFilters = included.size > 0 || excluded.size > 0;
+  const narrator = included.size === 1 ? [...included][0] : null;
+  const { focusOptions, availableOptions } = useMemo(() => {
     const search = searchableName(query.trim());
-    return options.filter((option) => option.name === narrator || searchableName(option.name).includes(search))
-      .map((option) => (
-        <option key={option.name} value={option.name}>
-          {option.name} ({option.reportCount})
-        </option>
-      ));
-  }, [options, narrator, query]);
+    const matching = options.filter(({ name }) => name === narrator
+      || (!excluded.has(name) && (!search || searchableName(name).includes(search))));
+    return {
+      focusOptions: matching.map(renderOption),
+      availableOptions: matching.filter(({ name }) => !included.has(name)).map(renderOption),
+    };
+  }, [options, narrator, included, excluded, query]);
+
+  function changeFilter(next: NarratorFilter) {
+    if (onFilterChange(next)) setQuery('');
+  }
+
+  function renderAddPicker(group: keyof NarratorFilter) {
+    const label = group === 'included' ? 'Include narrator' : 'Exclude narrator';
+    return (
+      <select
+        aria-label={label}
+        value=""
+        disabled={availableOptions.length === 0}
+        onChange={(event) => changeFilter({ ...filter, [group]: new Set(filter[group]).add(event.target.value) })}
+      >
+        <option value="" disabled>{label}…</option>
+        {availableOptions}
+      </select>
+    );
+  }
+
+  function renderSelectedNames(group: keyof NarratorFilter) {
+    if (!filter[group].size) return null;
+    return (
+      <div className={`narrator-filter-group ${group}`}>
+        <span>{group === 'included' ? 'Include any' : 'Exclude any'}</span>
+        {[...filter[group]].map((name) => (
+          <button
+            type="button"
+            key={name}
+            aria-label={`Remove ${group} narrator ${name}`}
+            onClick={() => {
+              const next = new Set(filter[group]);
+              next.delete(name);
+              onFilterChange({ ...filter, [group]: next });
+            }}
+          >
+            <bdi>{name}</bdi><span aria-hidden="true">×</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <section className="narrator-focus-controls" aria-label="Narrator focus">
@@ -52,31 +101,47 @@ export function NarratorFocusControls({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <select
-          aria-label="Focus narrator"
-          value={narrator ?? ''}
-          onChange={(event) => onNarratorChange(event.target.value || null)}
-        >
-          <option value="">Focus narrator…</option>
-          {visibleOptions}
-        </select>
+        {included.size <= 1 && (
+          <select
+            aria-label="Focus narrator"
+            value={narrator ?? ''}
+            onChange={(event) => changeFilter({
+              included: new Set(event.target.value ? [event.target.value] : []),
+              excluded,
+            })}
+          >
+            <option value="">{narrator ? 'Clear focus' : focusOptions.length ? 'Focus narrator…' : 'No more matches'}</option>
+            {focusOptions}
+          </select>
+        )}
+        {included.size > 0 && renderAddPicker('included')}
+        {renderAddPicker('excluded')}
       </div>
-      {narrator && (
+      {hasFilters && (
         <div className="narrator-focus-actions">
           <div className="narrator-focus-modes" role="group" aria-label="Narrator focus mode">
-            <button type="button" aria-pressed={mode === 'local'} onClick={() => onModeChange('local')}>
+            <button
+              type="button"
+              disabled={!narrator}
+              title="Focus on one narrator to see their sources and students"
+              aria-pressed={mode === 'local'}
+              onClick={() => onModeChange('local')}
+            >
               Sources &amp; students
             </button>
             <button type="button" aria-pressed={mode === 'reports'} onClick={() => onModeChange('reports')}>
               Complete reports
             </button>
           </div>
-          <button type="button" onClick={() => {
-            setQuery('');
-            onNarratorChange(null);
-          }}>
+          <button type="button" onClick={() => changeFilter(EMPTY_NARRATOR_FILTER)}>
             {hasElementFilters ? 'Clear focus' : 'All reports'}
           </button>
+        </div>
+      )}
+      {hasFilters && (
+        <div className="narrator-filter-selections">
+          {renderSelectedNames('included')}
+          {renderSelectedNames('excluded')}
         </div>
       )}
     </section>

@@ -26,6 +26,12 @@ The app lets you model isnad relationships as a directed acyclic graph, highligh
 
 ## Graph Controls
 
+Choose a name in **Focus narrator** or double-click a narrator to focus on one person. Use **Include narrator** to add more names. The graph shows each report whose isnad contains **any** included name, even if several names match. **Exclude narrator** hides every report containing any excluded name, including reports that also match an included name. You can start with exclusions alone.
+
+For example, include A and B and exclude C to see reports with A, B, or both, provided C appears nowhere in the chain. Remove a name with **×** or choose **All reports** to clear both lists.
+
+With one included narrator, **Sources & students** shows their immediate connections after exclusions. Multiple included narrators or exclusions alone use **Complete reports**. The graph keeps the original report numbers. Filtering leaves the Matns view, saved full graph layout, and exported bundle unchanged.
+
 Use the **Matns** button in the header for a text-only comparison view. By default, it places reports with shared highlight labels and similar proportions of highlighted text next to one another. Reports without highlights appear last. This compares the saved highlight annotations; it does not infer textual or semantic similarity. Choose **Bundle order** to restore the original reading order. Report numbers stay the same in either order, and selecting a report number opens the existing editor. Switching views preserves the graph layout.
 
 In Matns, select labels under **Filter by matn elements**, then use **Match elements** to choose **All selected elements** (AND, the default) or **Any selected element** (OR). Label counts show how many reports in the full bundle contain each element. Use **Hide elements** to collapse the panel and **Show elements** to reopen it; selected filters and the matching mode remain active while the panel is hidden. **Clear filters** restores all reports and remains available while active filters are hidden. Filtering preserves report numbers and the chosen order; it does not change the bundle or graph.

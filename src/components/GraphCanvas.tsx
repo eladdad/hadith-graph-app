@@ -38,7 +38,7 @@ interface GraphCanvasProps {
   onResizePointerDown: (event: ReactPointerEvent<SVGRectElement>, node: GraphNode, edge: 'left' | 'right') => void;
   onSelectReport?: (reportId: string) => void;
   onFocusNarrator?: (name: string) => void;
-  focusedNarrator?: string | null;
+  focusedNarrators?: ReadonlySet<string>;
   selectedStudent?: string | null;
   onSelectStudent?: (name: string) => void;
 }
@@ -119,7 +119,7 @@ export function GraphCanvas({
   onResizePointerDown,
   onSelectReport,
   onFocusNarrator,
-  focusedNarrator,
+  focusedNarrators,
   selectedStudent,
   onSelectStudent,
 }: GraphCanvasProps) {
@@ -194,7 +194,7 @@ export function GraphCanvas({
         matns={matns}
         selectedSet={selectedSet}
         selectedEdgeSet={selectedEdgeSet}
-        focusedNarrator={focusedNarrator}
+        focusedNarrators={focusedNarrators}
       />
     )}
     <svg
@@ -281,7 +281,7 @@ export function GraphCanvas({
         const className = [
           'node-group',
           node.isAuthority || node.attributedReports?.length ? 'authority' : '',
-          node.type === 'narrator' && node.label === focusedNarrator ? 'focused-narrator' : '',
+          node.type === 'narrator' && focusedNarrators?.has(node.label) ? 'focused-narrator' : '',
           isStudent ? 'student-node' : '',
           selected ? 'selected' : '',
           isDragging && selected ? 'dragging' : '',

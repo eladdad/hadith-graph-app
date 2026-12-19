@@ -227,6 +227,35 @@ describe('merged and trie views', () => {
     expect(getGraphNode(container, 'm:a').querySelector('.node-matn-hitbox')).toHaveAttribute('width', '440');
   });
 
+  it('keeps layouts per set of included and excluded narrators, regardless of the order they were chosen', async () => {
+    const user = userEvent.setup();
+    const blobs = captureExports();
+    const bundle = makeBundle(reports, { nodePositions: { 'n:Shared': { x: 1400, y: 600 } } });
+    const { container } = await renderBundle(bundle);
+    const original = transforms(container);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Other authority');
+    drag(container, 'n:Root');
+    const exclusionOnly = transforms(container);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Left');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Right');
+    expect(screen.getByRole('button', { name: 'Auto-arrange' })).toBeDisabled();
+    drag(container, 'n:Shared');
+    const combined = transforms(container);
+    await user.click(screen.getByRole('button', { name: 'Remove excluded narrator Other authority' }));
+    expect(screen.getByRole('button', { name: 'Auto-arrange' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'All reports' }));
+    expect(transforms(container)).toEqual(original);
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Other authority');
+    expect(transforms(container)).toEqual(exclusionOnly);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Right');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Left');
+    expect(transforms(container)).toEqual(combined);
+    const saved = await exported(user, blobs);
+    expect(saved.reports).toEqual(bundle.reports);
+    expect(saved.nodePositions).toEqual(bundle.nodePositions);
+  });
+
   it('isolates dragged complete-focus layouts and restoration by narrator and representation', async () => {
     const user = userEvent.setup();
     const blobs = captureExports();

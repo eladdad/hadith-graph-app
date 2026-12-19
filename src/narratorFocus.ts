@@ -6,6 +6,18 @@ import type { GraphEdge, GraphNode, GraphReportReference, HadithFontSizes, Hadit
 
 export type NarratorFocusMode = 'local' | 'reports';
 
+export interface NarratorFilter {
+  included: ReadonlySet<string>;
+  excluded: ReadonlySet<string>;
+}
+
+export const EMPTY_NARRATOR_FILTER: NarratorFilter = { included: new Set(), excluded: new Set() };
+
+export function matchesNarratorFilter({ isnad }: HadithReport, { included, excluded }: NarratorFilter): boolean {
+  return (included.size === 0 || isnad.some((name) => included.has(name)))
+    && !isnad.some((name) => excluded.has(name));
+}
+
 export interface NarratorOption {
   name: string;
   reportCount: number;
