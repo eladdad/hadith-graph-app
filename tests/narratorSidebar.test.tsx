@@ -102,7 +102,9 @@ describe('narrator sidebar', () => {
     await user.click(collector());
     expect(collector()).toBeChecked();
     expect(focus).toHaveValue('Shared');
-    expect(screen.getByRole('checkbox', { name: 'Collector for Shared' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Collector/ })).toBe(collector());
+    await user.click(getGraphNode(container, 'focus:center:Shared'));
+    expect(collector()).not.toBeChecked();
     await user.click(getGraphNode(container, 'focus:student:Final'));
     expect(sidebar.getByText('Final')).toBeVisible();
     expect(collector()).toBeChecked();

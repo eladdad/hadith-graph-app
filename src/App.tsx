@@ -1011,10 +1011,6 @@ function App() {
                 mode={focusMode}
                 onNarratorChange={handleFocusNarrator}
                 onModeChange={handleFocusModeChange}
-                isCollector={focusedNarrator !== null && collectorNarrators.has(focusedNarrator)}
-                onCollectorChange={(checked) => focusedNarrator && handleCollectorChange(focusedNarrator, checked)}
-                hasSidebarNarrator={Boolean(isLeftSidebarOpen && sidebarNarrator)}
-                collectorDisabled={isDragging || isResizing || isBoxSelecting}
               />
               {bundle.highlightLegend.length > 0 && (
                 <GraphElementFilter

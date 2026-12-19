@@ -12,10 +12,6 @@ interface NarratorFocusControlsProps {
   mode: NarratorFocusMode;
   onNarratorChange: (name: string | null) => void;
   onModeChange: (mode: NarratorFocusMode) => void;
-  hasSidebarNarrator: boolean;
-  isCollector: boolean;
-  onCollectorChange: (isCollector: boolean) => void;
-  collectorDisabled: boolean;
 }
 
 function searchableName(value: string): string {
@@ -29,10 +25,6 @@ export function NarratorFocusControls({
   mode,
   onNarratorChange,
   onModeChange,
-  hasSidebarNarrator,
-  isCollector,
-  onCollectorChange,
-  collectorDisabled,
 }: NarratorFocusControlsProps) {
   const [query, setQuery] = useState('');
   const visibleOptions = useMemo(() => {
@@ -45,7 +37,6 @@ export function NarratorFocusControls({
       ));
   }, [options, narrator, query]);
 
-  const collectorHelp = 'In Merged, show this narrator separately for each report. This applies to the whole bundle. Trie is unchanged.';
   return (
     <section className="narrator-focus-controls" aria-label="Narrator focus">
       <div className="narrator-focus-picker">
@@ -80,17 +71,6 @@ export function NarratorFocusControls({
               Complete reports
             </button>
           </div>
-          <label className="narrator-collector-setting" title={collectorHelp}>
-            <input
-              type="checkbox"
-              aria-label={hasSidebarNarrator ? `Collector for ${narrator}` : undefined}
-              checked={isCollector}
-              onChange={(event) => onCollectorChange(event.target.checked)}
-              disabled={collectorDisabled}
-              aria-description={collectorHelp}
-            />
-            Collector
-          </label>
           <button type="button" onClick={() => {
             setQuery('');
             onNarratorChange(null);

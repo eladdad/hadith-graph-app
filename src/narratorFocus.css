@@ -95,22 +95,6 @@
   border-color: var(--accent-border);
 }
 
-.narrator-collector-setting {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0 0.4rem;
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-
-.narrator-collector-setting input {
-  width: 1rem;
-  height: 1rem;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
 .graph-element-filter {
   margin-left: auto;
   flex-wrap: wrap;

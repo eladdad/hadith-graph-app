@@ -47,9 +47,20 @@
 }
 
 .narrator-panel .narrator-collector-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
   font-weight: 600;
   font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.narrator-collector-setting input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .narrator-reports {

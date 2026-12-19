@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -21,6 +21,10 @@ async function renderBundle(bundle = makeBundle(reports)) {
   await importJson(result.container, bundleToJson(bundle));
   await waitFor(() => expect(result.container.querySelector('[data-node-id="m:a"]')).not.toBeNull());
   return result;
+}
+
+function collectorToggle() {
+  return within(screen.getByRole('complementary')).getByRole('checkbox', { name: 'Collector' });
 }
 
 function selectMatn(container: HTMLElement, id: string): void {
@@ -68,25 +72,28 @@ describe('narrator collector controls', () => {
     expect(container.querySelector('[data-node-id="c:attribution"]')).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Authority');
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).not.toBeChecked();
+    expect(collectorToggle()).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Complete reports', exact: true }));
     const authority = getGraphNode(container, 'n:Authority');
     expect(authority.querySelector('[data-report-count="3"]')).toBeInTheDocument();
     selectMatn(container, 'attribution');
     selectedPath(container, standalone, getCollectorNarrators(mixedReports));
+    expect(screen.queryByRole('checkbox', { name: /Collector/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Collector', exact: true }));
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).toBeChecked();
+    await user.click(authority);
+    await user.click(collectorToggle());
+    expect(collectorToggle()).toBeChecked();
     expect(container.querySelector('[data-node-id="n:Authority"]')).not.toBeInTheDocument();
     const optedIn = getCollectorNarrators(mixedReports, { Authority: true });
     for (const report of mixedReports) {
       expect(getGraphNode(container, getNarratorNodeIdForReport(report, 0, 'merged', optedIn))).toBeInTheDocument();
     }
+    selectMatn(container, 'attribution');
     selectedPath(container, standalone, optedIn);
 
-    await user.click(screen.getByRole('checkbox', { name: 'Collector', exact: true }));
+    await user.click(getGraphNode(container, 'c:attribution'));
+    await user.click(collectorToggle());
     expect(getGraphNode(container, 'n:Authority')).toHaveClass('selected');
-    selectedPath(container, standalone, getCollectorNarrators(mixedReports));
   });
 
   it('uses collector defaults from the full bundle when a focus excludes the report ending with that narrator', async () => {
@@ -106,8 +113,8 @@ describe('narrator collector controls', () => {
     expect(container.querySelector('[data-node-id="n:Collector"]')).not.toBeInTheDocument();
     selectMatn(container, 'b');
     selectedPath(container, mixedReports[1], getCollectorNarrators(mixedReports));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Collector');
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).toBeChecked();
+    await user.click(getGraphNode(container, intermediateId));
+    expect(collectorToggle()).toBeChecked();
   });
 
   it('defaults final narrators to collectors, reverses the setting globally, and preserves it through export and import', async () => {
@@ -118,15 +125,15 @@ describe('narrator collector controls', () => {
     expect(getGraphNode(container, 'c:b')).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Collector');
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).toBeChecked();
+    expect(collectorToggle()).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Complete reports', exact: true }));
-    selectMatn(container, 'a');
-    await user.click(screen.getByRole('checkbox', { name: 'Collector', exact: true }));
+    await user.click(collectorToggle());
 
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).not.toBeChecked();
+    expect(collectorToggle()).not.toBeChecked();
     expect(getGraphNode(container, 'n:Collector')).toBeInTheDocument();
     expect(container.querySelector('[data-node-id="c:a"]')).not.toBeInTheDocument();
     expect(container.querySelector('[data-node-id="c:b"]')).not.toBeInTheDocument();
+    selectMatn(container, 'a');
     selectedPath(container, reports[0], getCollectorNarrators(reports, { Collector: false }));
     expect(screen.getByRole('heading', { name: 'Edit Report #1' })).toBeInTheDocument();
 
@@ -139,8 +146,8 @@ describe('narrator collector controls', () => {
     await importJson(container, bundleToJson(saved));
     await waitFor(() => expect(getGraphNode(container, 'n:Collector')).toBeInTheDocument());
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Collector');
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).not.toBeChecked();
-    await user.click(screen.getByRole('checkbox', { name: 'Collector', exact: true }));
+    expect(collectorToggle()).not.toBeChecked();
+    await user.click(collectorToggle());
     await user.click(screen.getByRole('button', { name: 'Complete reports', exact: true }));
     expect(getGraphNode(container, 'c:a')).toBeInTheDocument();
     expect(getGraphNode(container, 'c:b')).toBeInTheDocument();
@@ -151,12 +158,15 @@ describe('narrator collector controls', () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { container } = await renderBundle();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Shared');
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).not.toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Complete reports', exact: true }));
+    const focus = screen.getByRole('combobox', { name: 'Focus narrator' });
     selectMatn(container, 'b');
     await user.type(screen.getByPlaceholderText('The report statement'), ' Updated.');
-    await user.click(screen.getByRole('checkbox', { name: 'Collector', exact: true }));
+    await user.selectOptions(focus, 'Right');
+    await user.click(getGraphNode(container, 'focus:student:Shared'));
+    expect(collectorToggle()).not.toBeChecked();
+    await user.click(collectorToggle());
+    await user.selectOptions(focus, 'Shared');
+    await user.click(screen.getByRole('button', { name: 'Complete reports', exact: true }));
 
     const collectors = getCollectorNarrators(reports, { Shared: true });
     const firstShared = getNarratorNodeIdForReport(reports[0], 2, 'merged', collectors);
@@ -175,11 +185,13 @@ describe('narrator collector controls', () => {
     const changed = { ...reports[1], isnad: ['Root', 'Revised right', 'Shared', 'Collector'], matn: 'Second wording. Updated.' };
     selectedPath(container, changed, collectors);
     expect(getGraphNode(container, 'n:Revised right')).toHaveClass('selected');
-    expect(screen.getByRole('checkbox', { name: 'Collector', exact: true })).toBeChecked();
+    await user.click(getGraphNode(container, secondShared));
+    expect(collectorToggle()).toBeChecked();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Collector', exact: true }));
+    await user.click(collectorToggle());
     expect(getGraphNode(container, 'n:Shared')).toHaveClass('selected');
     expect(container.querySelector('[data-node-id="' + firstShared + '"]')).not.toBeInTheDocument();
+    selectMatn(container, 'b');
     selectedPath(container, changed, getCollectorNarrators(reports, { Shared: false }));
   });
 
@@ -189,14 +201,14 @@ describe('narrator collector controls', () => {
     await user.click(screen.getByRole('button', { name: 'Trie', exact: true }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Shared');
     await user.click(screen.getByRole('button', { name: 'Complete reports', exact: true }));
-    selectMatn(container, 'b');
     const before = Array.from(container.querySelectorAll('.graph-svg [data-node-id]'))
       .map((node) => [node.getAttribute('data-node-id'), node.getAttribute('transform')]);
-    await user.click(screen.getByRole('checkbox', { name: 'Collector', exact: true }));
+    await user.click(collectorToggle());
     const after = Array.from(container.querySelectorAll('.graph-svg [data-node-id]'))
       .map((node) => [node.getAttribute('data-node-id'), node.getAttribute('transform')]);
     expect(after).toEqual(before);
     const collectors = getCollectorNarrators(reports, { Shared: true });
+    selectMatn(container, 'b');
     selectedPath(container, reports[1], collectors, 'trie');
     await user.click(screen.getByRole('button', { name: 'Merged', exact: true }));
     expect(container.querySelector('[data-node-id="n:Shared"]')).not.toBeInTheDocument();
