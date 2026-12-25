@@ -14,8 +14,10 @@ export interface NarratorFilter {
 export const EMPTY_NARRATOR_FILTER: NarratorFilter = { included: new Set(), excluded: new Set() };
 
 export function matchesNarratorFilter({ isnad }: HadithReport, { included, excluded }: NarratorFilter): boolean {
-  return (included.size === 0 || isnad.some((name) => included.has(name)))
-    && !isnad.some((name) => excluded.has(name));
+  for (const name of included) {
+    if (!isnad.includes(name)) return false;
+  }
+  return !isnad.some((name) => excluded.has(name));
 }
 
 export interface NarratorOption {

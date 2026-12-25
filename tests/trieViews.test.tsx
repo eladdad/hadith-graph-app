@@ -237,7 +237,7 @@ describe('merged and trie views', () => {
     drag(container, 'n:Root');
     const exclusionOnly = transforms(container);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Left');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Right');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Root');
     expect(screen.getByRole('button', { name: 'Auto-arrange' })).toBeDisabled();
     drag(container, 'n:Shared');
     const combined = transforms(container);
@@ -248,7 +248,7 @@ describe('merged and trie views', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Other authority');
     expect(transforms(container)).toEqual(exclusionOnly);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Right');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Root');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Left');
     expect(transforms(container)).toEqual(combined);
     const saved = await exported(user, blobs);

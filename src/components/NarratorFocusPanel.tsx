@@ -67,7 +67,7 @@ export function NarratorFocusControls({
     if (!filter[group].size) return null;
     return (
       <div className={`narrator-filter-group ${group}`}>
-        <span>{group === 'included' ? 'Include any' : 'Exclude any'}</span>
+        <span>{group === 'included' ? 'Include all' : 'Exclude any'}</span>
         {[...filter[group]].map((name) => (
           <button
             type="button"

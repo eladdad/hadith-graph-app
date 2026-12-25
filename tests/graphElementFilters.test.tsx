@@ -94,17 +94,17 @@ describe('transmission graph matn element filters', () => {
   it('counts included and excluded narrators while collapsed and keeps matn elements when clearing focus', async () => {
     const { user, container } = await setup();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Shared');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Other');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'D');
-    expectChains(container, [1, 2, 3]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Root');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'A');
+    expectChains(container, [2, 4]);
     await user.click(elements());
     await user.click(button('Filter by Justice'));
     await user.click(elements());
-    expectChains(container, [3]);
+    expectChains(container, [4]);
 
     await user.click(button('Filters'));
     expect(button('Filters (4)')).toHaveAttribute('aria-expanded', 'false');
-    expectChains(container, [3]);
+    expectChains(container, [4]);
     await user.click(button('Filters (4)'));
     await user.click(button('Clear focus'));
     expectChains(container, [3, 4]);

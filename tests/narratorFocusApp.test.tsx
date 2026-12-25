@@ -89,20 +89,28 @@ function expectSelectedReport(number: number): void {
 }
 
 describe('narrator focus views', () => {
-  it('shows the union of included narrators once per report and applies exclusions in both graph representations', async () => {
+  it('requires every included narrator in the same chain and applies exclusions in both graph representations', async () => {
     const user = userEvent.setup();
-    const { container } = await renderReports();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Source A');
+    const { container } = await renderReports({
+      reports: [
+        ...reports,
+        makeReport('fourth', ['Source B', 'Shared narrator', 'Student A', 'Collector A'], 'Fourth wording.'),
+        makeReport('fifth', ['Source B', 'Collector B'], 'Fifth wording.'),
+      ],
+    });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Shared narrator');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Source B');
-    expect(matnIds(container)).toEqual(['m:first', 'm:third']);
-    expect(getGraphNode(container, 'n:Source A')).toHaveClass('focused-narrator');
+    expect(matnIds(container)).toEqual(['m:fourth', 'm:third']);
+    expect(container.querySelector('.graph-title-block')).toHaveTextContent('2 of 5 reports');
+    expect(screen.getByText('Include all')).toBeInTheDocument();
+    expect(getGraphNode(container, 'n:Shared narrator')).toHaveClass('focused-narrator');
     expect(getGraphNode(container, 'n:Source B')).toHaveClass('focused-narrator');
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Shared narrator');
-    expect(matnIds(container)).toEqual(['m:first', 'm:third']);
-    expect(container.querySelector('.graph-title-block')).toHaveTextContent('2 of 3 reports');
-    await user.click(screen.getByRole('button', { name: 'Remove included narrator Shared narrator' }));
-    expect(getGraphNode(container, 'n:Shared narrator')).not.toHaveClass('focused-narrator');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Student A');
+    expect(matnIds(container)).toEqual(['m:fourth']);
+    await user.click(screen.getByRole('button', { name: 'Remove included narrator Student A' }));
+    expect(matnIds(container)).toEqual(['m:fourth', 'm:third']);
+    expect(getGraphNode(container, 'n:Student A')).not.toHaveClass('focused-narrator');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Collector A');
     expect(matnIds(container)).toEqual(['m:third']);
     await user.click(screen.getByRole('button', { name: 'Trie', exact: true }));
@@ -139,27 +147,31 @@ describe('narrator focus views', () => {
     expect(matnIds(container)).toEqual(['m:third']);
   });
 
-  it('guards unsaved edits only when the proposed filters hide the selected report', async () => {
+  it.each([
+    ['Include narrator', 'Source A'],
+    ['Exclude narrator', 'Student B'],
+  ])('guards unsaved edits only when %s hides the selected report', async (filter, name) => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { container } = await renderReports();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Shared narrator');
     await selectNumber(user, 3);
     await user.type(screen.getByPlaceholderText('The report statement'), ' Draft.');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Outside authority');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Source B');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Student A');
     expect(confirm).not.toHaveBeenCalled();
 
     const search = screen.getByRole('searchbox', { name: 'Search narrators' });
-    await user.type(search, 'student b');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Student B');
+    await user.type(search, name.toLowerCase());
+    await user.selectOptions(screen.getByRole('combobox', { name: filter }), name);
     expect(confirm).toHaveBeenCalledWith('Discard unsaved report changes?');
-    expect(search).toHaveValue('student b');
-    expect(matnIds(container)).toEqual(['m:outside', 'm:third']);
+    expect(search).toHaveValue(name.toLowerCase());
+    expect(matnIds(container)).toEqual(['m:third']);
     expect(screen.getByPlaceholderText('The report statement')).toHaveValue('Third wording. Draft.');
     confirm.mockReturnValue(true);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Student B');
-    expect(matnIds(container)).toEqual(['m:outside']);
+    await user.selectOptions(screen.getByRole('combobox', { name: filter }), name);
+    expect(matnIds(container)).toEqual([]);
+    expect(screen.getByRole('heading', { name: 'No reports match these filters' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Edit Report #3' })).not.toBeInTheDocument();
   });
 
@@ -168,16 +180,16 @@ describe('narrator focus views', () => {
     const { container, bundle } = await renderReports();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Focus narrator' }), 'Source A');
     await user.click(screen.getByRole('button', { name: 'Complete reports' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Source B');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Include narrator' }), 'Shared narrator');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Exclude narrator' }), 'Outside authority');
     await selectNumber(user, 1, getGraphNode(container, 'm:first').querySelector('.matn-report-label')!);
-    fireEvent.change(screen.getByPlaceholderText('Narrator 2'), { target: { value: 'Renamed source' } });
+    fireEvent.change(screen.getByPlaceholderText('Narrator 2'), { target: { value: 'Outside authority' } });
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
 
-    expect(screen.getByRole('combobox', { name: 'Focus narrator' })).toHaveValue('Source B');
+    expect(screen.getByRole('combobox', { name: 'Focus narrator' })).toHaveValue('Shared narrator');
     expect(matnIds(container)).toEqual(['m:third']);
     expect(getGraphNode(container, 'n:Shared narrator')).not.toHaveClass('selected');
-    await user.click(screen.getByRole('button', { name: 'Remove included narrator Source B' }));
+    await user.click(screen.getByRole('button', { name: 'Remove excluded narrator Outside authority' }));
     expect(matnIds(container)).toEqual(['m:first', 'm:third']);
     expect(getGraphNode(container, 'm:first')).toHaveClass('selected');
 

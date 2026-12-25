@@ -26,9 +26,9 @@ The app lets you model isnad relationships as a directed acyclic graph, highligh
 
 ## Graph Controls
 
-Choose a name in **Focus narrator** or double-click a narrator to focus on one person. Use **Include narrator** to add more names. The graph shows each report whose isnad contains **any** included name, even if several names match. **Exclude narrator** hides every report containing any excluded name, including reports that also match an included name. You can start with exclusions alone.
+Choose a name in **Focus narrator** or double-click a narrator to focus on one person. Use **Include narrator** to add more names. The graph shows reports whose isnad contains **all** included narrators. **Exclude narrator** hides any report containing an excluded name. You can start with exclusions alone.
 
-For example, include A and B and exclude C to see reports with A, B, or both, provided C appears nowhere in the chain. Remove a name with **×** or choose **All reports** to clear both lists.
+For example, include A and B and exclude C to see reports whose chains contain both A and B and omit C. Remove a name with **×** or choose **All reports** to clear both lists.
 
 With one included narrator, **Sources & students** shows their immediate connections after exclusions. Multiple included narrators or exclusions alone use **Complete reports**. The graph keeps the original report numbers. Filtering leaves the Matns view, saved full graph layout, and exported bundle unchanged.
 
